@@ -133,9 +133,18 @@ async function seedCatalogs() {
     });
   }
 
-  const customerTypes = ['Tienda', 'Mercado', 'Mayorista', 'Persona particular', 'Otro'];
-  for (const name of customerTypes) {
-    await prisma.customerType.upsert({ where: { name }, update: {}, create: { name } });
+  // Descuento permitido en Bs por kg según el tipo (se asigna a cada cliente al crearlo).
+  const customerTypes: { name: string; discountOptions?: number[] }[] = [
+    { name: 'Tienda' },
+    { name: 'Mercado' },
+    { name: 'Mayorista' },
+    { name: 'Persona particular' },
+    { name: 'Otro' },
+    { name: 'Broster', discountOptions: [0.5] },
+    { name: 'Frial', discountOptions: [0.2, 0.1] },
+  ];
+  for (const { name, discountOptions } of customerTypes) {
+    await prisma.customerType.upsert({ where: { name }, update: {}, create: { name, discountOptions } });
   }
 
   const ranks = [

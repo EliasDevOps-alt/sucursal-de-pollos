@@ -64,6 +64,7 @@ interface BuiltLine {
   weightKg: Prisma.Decimal;
   quantity: Prisma.Decimal;
   crates: number;
+  chickens: number;
   allocations: PricedAllocation[];
   originalUnitPrice: Prisma.Decimal;
   unitPrice: Prisma.Decimal;
@@ -241,6 +242,7 @@ export class SalesService {
           requestedWeightKg: line.weightKg,
           requestedQuantity: line.quantity,
           crates: line.crates,
+          chickens: line.chickens,
           originalUnitPrice: line.originalUnitPrice,
           unitPrice: line.unitPrice,
           discountAmount: line.discount,
@@ -469,6 +471,8 @@ export class SalesService {
       if (customer.status !== CustomerStatus.ACTIVE) throw new BadRequestException('El cliente está inactivo');
     }
     const discountPct = D(customer?.rank?.discountPercentage ?? 0);
+    // Descuento fijo en Bs por kg asignado al cliente (según su tipo), se suma al % del rango.
+    const discountPerKg = D(customer?.discountPerKg ?? 0);
 
     const productIds = [...new Set(dto.items.map((i) => i.productId))];
     const products = new Map((await db.product.findMany({ where: { id: { in: productIds }, isActive: true } })).map((p) => [p.id, p]));
@@ -481,7 +485,7 @@ export class SalesService {
     for (const [idx, line] of dto.items.entries()) {
       const product = products.get(line.productId);
       if (!product) throw new BadRequestException(`Línea ${idx + 1}: producto inexistente o inactivo`);
-      if (line.crates && !product.kgPerCrate) throw new BadRequestException(`${product.name} no se vende por canastillo (no tiene peso por canastillo)`);
+      if (line.crates && !product.kgPerCrate && !product.unitsPerCrate) throw new BadRequestException(`${product.name} no se vende por canastillo (no tiene peso ni pollos por canastillo)`);
 
       const lots = (await availableLots(db, warehouse.id, product.id, lock)).map((l) => ({
         ...l,
@@ -508,7 +512,8 @@ export class SalesService {
       const weight = kg(D(line.weightKg));
       const originalGross = priced.reduce((s, a) => s.plus(a.weightKg.times(a.suggestedPrice)), ZERO);
       const gross = money(priced.reduce((s, a) => s.plus(a.weightKg.times(a.price)), ZERO));
-      const discount = money(gross.times(discountPct).div(100));
+      // El descuento total de la línea nunca supera su importe.
+      const discount = money(Prisma.Decimal.min(gross, gross.times(discountPct).div(100).plus(weight.times(discountPerKg))));
       const originalUnitPrice = perKg(originalGross.div(weight));
       const unitPrice = perKg(gross.div(weight));
 
@@ -538,6 +543,7 @@ export class SalesService {
         weightKg: weight,
         quantity: D(line.quantity ?? 0),
         crates: line.crates ?? 0,
+        chickens: product.unitsPerCrate ? (line.crates ?? 0) * product.unitsPerCrate : 0,
         allocations: priced,
         originalUnitPrice,
         unitPrice,
@@ -599,6 +605,7 @@ export class SalesService {
       branchPriceEdit: warehouse.branch?.priceEditEnabled ?? false,
       customer,
       discountPct,
+      discountPerKg,
       lines,
       subtotal,
       discount,
@@ -678,6 +685,7 @@ export class SalesService {
         creditAvailable: money(Prisma.Decimal.max(0, D(b.customer.creditLimit).minus(b.customer.currentDebt))),
       },
       discountPercentage: b.discountPct,
+      discountPerKg: b.discountPerKg,
       lines: b.lines.map((l) => ({
         productId: l.productId,
         productName: l.productName,

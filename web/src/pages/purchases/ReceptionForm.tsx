@@ -1,9 +1,10 @@
 import { Alert, Button, Card, Group, NumberInput, SegmentedControl, Stack, Table, Text, Textarea, TextInput } from '@mantine/core';
 import { useForm } from '@mantine/form';
 import { IconScale } from '@tabler/icons-react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect } from 'react';
 import { api } from '../../api/client';
-import type { PurchaseDetail, ShrinkageTreatment } from '../../api/types';
+import type { Product, PurchaseDetail, ShrinkageTreatment } from '../../api/types';
 import { fmtKg, fmtPct, fmtPerKg } from '../../lib/format';
 import { notifyError, notifyOk } from '../../lib/notify';
 
@@ -42,6 +43,7 @@ function preview(purchasedKg: number, unitCost: number, subtotal: number, line: 
 
 export function ReceptionForm({ purchase }: { purchase: PurchaseDetail }) {
   const qc = useQueryClient();
+  const products = useQuery({ queryKey: ['products'], queryFn: async () => (await api.get<Product[]>('/products')).data });
 
   const form = useForm({
     initialValues: {
@@ -51,7 +53,8 @@ export function ReceptionForm({ purchase }: { purchase: PurchaseDetail }) {
         receivedWeightKg: Number(i.purchasedWeightKg) || '',
         canastilloWeightKg: 0,
         receivedQuantity: Number(i.purchasedQuantity) || '',
-        expiryDate: inDays(7),
+        // Vida útil máxima del producto (7 días si no tiene dato).
+        expiryDate: inDays(products.data?.find((p) => p.id === i.productId)?.shelfLifeMaxDays ?? 7),
         shrinkageTreatment: 'ABSORB',
       })),
     },
@@ -66,6 +69,16 @@ export function ReceptionForm({ purchase }: { purchase: PurchaseDetail }) {
       },
     },
   });
+
+  // Si los productos llegan después de abrir el formulario, se ajusta el vencimiento propuesto (solo de las líneas sin tocar).
+  useEffect(() => {
+    if (!products.data) return;
+    purchase.items.forEach((it, idx) => {
+      const life = products.data.find((p) => p.id === it.productId)?.shelfLifeMaxDays;
+      if (life && !form.isDirty(`items.${idx}.expiryDate`)) form.setFieldValue(`items.${idx}.expiryDate`, inDays(life));
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [products.data]);
 
   const receive = useMutation({
     mutationFn: async (values: typeof form.values) =>

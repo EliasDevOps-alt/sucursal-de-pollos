@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, WarehouseType } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -42,7 +42,13 @@ export class CatalogService {
     });
   }
 
+  /** La vida útil mínima no puede pasar de la máxima. */
+  private checkShelfLife(min?: number | null, max?: number | null) {
+    if (min != null && max != null && min > max) throw new BadRequestException('La vida útil mínima no puede ser mayor que la máxima');
+  }
+
   async createProduct(dto: CreateProductDto, actorId: string) {
+    this.checkShelfLife(dto.shelfLifeMinDays, dto.shelfLifeMaxDays);
     const product = await this.uniqueGuard(() => this.prisma.product.create({ data: dto }), 'producto');
     await this.audit.log({ userId: actorId, action: 'products.create', entityType: 'product', entityId: product.id, newData: dto });
     return product;
@@ -51,6 +57,10 @@ export class CatalogService {
   async updateProduct(id: string, dto: UpdateProductDto, actorId: string) {
     const before = await this.prisma.product.findUnique({ where: { id } });
     if (!before) throw new NotFoundException('Producto no encontrado');
+    this.checkShelfLife(
+      dto.shelfLifeMinDays !== undefined ? dto.shelfLifeMinDays : before.shelfLifeMinDays,
+      dto.shelfLifeMaxDays !== undefined ? dto.shelfLifeMaxDays : before.shelfLifeMaxDays,
+    );
     const product = await this.uniqueGuard(() => this.prisma.product.update({ where: { id }, data: dto }), 'producto');
     await this.audit.log({ userId: actorId, action: 'products.update', entityType: 'product', entityId: id, oldData: before, newData: dto });
     return product;

@@ -130,7 +130,7 @@ export class ReportsService {
 
   /** Rentabilidad agrupada usando el costo real congelado en cada asignación de lote. */
   async profitability(r: DateRange, groupBy: GroupBy, f: SalesFilters = {}) {
-    type Row = { id: string | null; label: string; detail: string | null; kg: Num; revenue: Num; cost: Num; sales: Num };
+    type Row = { id: string | null; label: string; detail: string | null; kg: Num; revenue: Num; cost: Num; sales: Num; chickens: Num; crates: Num };
     let rows: Row[];
 
     if (groupBy === 'lot') {
@@ -140,7 +140,8 @@ export class ReportsService {
                SUM(a.weight_kg - a.returned_weight_kg) AS kg,
                SUM(si.subtotal * a.weight_kg / si.requested_weight_kg - COALESCE(ra.amount, 0)) AS revenue,
                SUM((a.weight_kg - a.restocked_weight_kg) * a.cost_per_kg) AS cost,
-               COUNT(DISTINCT s.id) FILTER (WHERE s.status = 'CONFIRMED') AS sales
+               COUNT(DISTINCT s.id) FILTER (WHERE s.status = 'CONFIRMED') AS sales,
+               0 AS chickens, 0 AS crates -- pollos y canastillos se cuentan por línea de venta, no por lote
         FROM sale_lot_allocations a
         JOIN sale_items si ON si.id = a.sale_item_id
         JOIN sales s ON s.id = si.sale_id
@@ -162,7 +163,8 @@ export class ReportsService {
         )
         SELECT ${key},
                SUM(si.requested_weight_kg - si.returned_weight_kg) AS kg, SUM(si.subtotal - si.returned_amount) AS revenue, SUM(ic.cost) AS cost,
-               COUNT(DISTINCT s.id) FILTER (WHERE s.status = 'CONFIRMED') AS sales
+               COUNT(DISTINCT s.id) FILTER (WHERE s.status = 'CONFIRMED') AS sales,
+               SUM(si.chickens) AS chickens, SUM(si.crates) AS crates
         FROM sale_items si
         JOIN sales s ON s.id = si.sale_id
         JOIN item_cost ic ON ic.sale_item_id = si.id
@@ -184,6 +186,9 @@ export class ReportsService {
           detail: row.detail,
           kg: kg(dec(row.kg)),
           sales: Number(row.sales),
+          // Pollos y canastillos vendidos (antes de devoluciones); 0 si el producto no se vende por canastillo.
+          chickens: Number(row.chickens ?? 0),
+          crates: Number(row.crates ?? 0),
           revenue,
           cost,
           margin,
@@ -199,7 +204,15 @@ export class ReportsService {
       range: r,
       groupBy,
       filters: f,
-      totals: { revenue, cost, margin, marginPercentage: pct(margin, revenue), kg: kg(result.reduce((s, x) => s.plus(x.kg), ZERO)) },
+      totals: {
+        revenue,
+        cost,
+        margin,
+        marginPercentage: pct(margin, revenue),
+        kg: kg(result.reduce((s, x) => s.plus(x.kg), ZERO)),
+        chickens: result.reduce((s, x) => s + x.chickens, 0),
+        crates: result.reduce((s, x) => s + x.crates, 0),
+      },
       rows: result,
     };
   }
@@ -398,18 +411,20 @@ export class ReportsService {
 
   async alerts(expiringWithinDays = 3) {
     const today = this.localToday();
-    const limit = this.shiftDays(today, expiringWithinDays);
 
     const expiring = await this.prisma.$queryRaw<
-      { id: string; lot_code: string; product: string; warehouse: string; expiry_date: Date; weight_kg: Num; cost: Num }[]
+      { id: string; lot_code: string; product: string; warehouse: string; expiry_date: Date; weight_kg: Num; cost: Num; warn_days: number | null }[]
     >`
       SELECT l.id, l.lot_code, p.name AS product, w.name AS warehouse, l.expiry_date,
-             ib.weight_kg, ib.weight_kg * l.actual_cost_per_kg AS cost
+             ib.weight_kg, ib.weight_kg * l.actual_cost_per_kg AS cost,
+             (p.shelf_life_max_days - p.shelf_life_min_days) AS warn_days
       FROM inventory_balances ib
       JOIN lots l ON l.id = ib.lot_id
       JOIN products p ON p.id = ib.product_id
       JOIN warehouses w ON w.id = ib.warehouse_id
-      WHERE ib.weight_kg > 0 AND l.expiry_date <= ${limit}::date
+      WHERE ib.weight_kg > 0
+        -- Con vida útil definida, "por vencer" = últimos (máx − mín) días; si no, el umbral general.
+        AND l.expiry_date <= ${today}::date + COALESCE(p.shelf_life_max_days - p.shelf_life_min_days, ${expiringWithinDays}::int)
       ORDER BY l.expiry_date, l.lot_code`;
 
     const lowStock = await this.prisma.$queryRaw<{ id: string; code: string; name: string; min_stock_kg: Num; stock_kg: Num }[]>`
@@ -430,6 +445,7 @@ export class ReportsService {
         warehouse: l.warehouse,
         expiryDate: l.expiry_date,
         daysToExpiry: Math.round((l.expiry_date.getTime() - todayMs) / 86_400_000),
+        expiryWarnDays: l.warn_days,
         weightKg: kg(dec(l.weight_kg)),
         costValue: money(dec(l.cost)),
       })),

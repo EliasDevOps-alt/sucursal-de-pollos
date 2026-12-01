@@ -17,7 +17,8 @@ import { RankSuggestions } from './RankSuggestions';
 export function useCustomerCatalogs() {
   const types = useQuery({
     queryKey: ['customer-types'],
-    queryFn: async () => (await api.get<{ id: string; name: string }[]>('/customer-types')).data,
+    // discountOptions: descuentos permitidos en Bs por kg para el tipo (llegan como texto decimal).
+    queryFn: async () => (await api.get<{ id: string; name: string; discountOptions: string[] }[]>('/customer-types')).data,
   });
   const ranks = useQuery({
     queryKey: ['customer-ranks'],
@@ -32,6 +33,7 @@ interface FormValues {
   phone: string;
   customerTypeId: string;
   rankId: string | null;
+  discountPerKg: string | null;
   creditEnabled: boolean;
   creditLimit: number | '';
   addressLabel: string;
@@ -57,7 +59,7 @@ export function CustomersPage() {
 
   const form = useForm<FormValues>({
     initialValues: {
-      name: '', documentId: '', phone: '', customerTypeId: '', rankId: null,
+      name: '', documentId: '', phone: '', customerTypeId: '', rankId: null, discountPerKg: null,
       creditEnabled: false, creditLimit: '', addressLabel: 'Principal', address: '',
     },
     validate: {
@@ -75,7 +77,7 @@ export function CustomersPage() {
           phone: v.phone || undefined,
           customerTypeId: v.customerTypeId,
           ...(canAdminCredit
-            ? { rankId: v.rankId || undefined, creditEnabled: v.creditEnabled, creditLimit: v.creditLimit === '' ? undefined : v.creditLimit }
+            ? { rankId: v.rankId || undefined, discountPerKg: v.discountPerKg ? Number(v.discountPerKg) : undefined, creditEnabled: v.creditEnabled, creditLimit: v.creditLimit === '' ? undefined : v.creditLimit }
             : {}),
           address: v.address.trim() ? { label: v.addressLabel || 'Principal', address: v.address.trim() } : undefined,
         })
@@ -91,6 +93,11 @@ export function CustomersPage() {
   });
 
   const selectedRank = ranks.find((r) => r.id === form.values.rankId);
+  // Descuentos en Bs por kg que ofrece el tipo elegido (ej. Broster 0.50; Frial 0.20 o 0.10).
+  const discountOptions = (types.find((t) => t.id === form.values.customerTypeId)?.discountOptions ?? []).map((o) => ({
+    value: String(Number(o)),
+    label: `${Number(o).toFixed(2)} Bs por kg`,
+  }));
 
   return (
     <>
@@ -124,6 +131,7 @@ export function CustomersPage() {
                     <Table.Th>Nombre</Table.Th>
                     <Table.Th>Tipo</Table.Th>
                     <Table.Th>Rango</Table.Th>
+                    <Table.Th>Descuento</Table.Th>
                     <Table.Th ta="right">Deuda</Table.Th>
                     <Table.Th ta="right">Crédito disponible</Table.Th>
                     <Table.Th>Estado</Table.Th>
@@ -141,6 +149,7 @@ export function CustomersPage() {
                       <Table.Td>
                         {c.rank ? <Badge variant="light">{c.rank.name} · {fmtPct(c.rank.discountPercentage)}</Badge> : '—'}
                       </Table.Td>
+                      <Table.Td>{Number(c.discountPerKg) > 0 ? <Badge variant="light" color="green">{fmtBob(c.discountPerKg)}/kg</Badge> : '—'}</Table.Td>
                       <Table.Td ta="right" c={Number(c.currentDebt) > 0 ? 'orange' : undefined} fw={Number(c.currentDebt) > 0 ? 600 : undefined}>
                         {fmtBob(c.currentDebt)}
                       </Table.Td>
@@ -162,7 +171,18 @@ export function CustomersPage() {
           <Stack>
             <TextInput label="Nombre o razón comercial" withAsterisk {...form.getInputProps('name')} />
             <SimpleGrid cols={{ base: 1, sm: 3 }}>
-              <Select label="Tipo" withAsterisk data={types.map((t) => ({ value: t.id, label: t.name }))} {...form.getInputProps('customerTypeId')} />
+              <Select
+                label="Tipo"
+                withAsterisk
+                data={types.map((t) => ({ value: t.id, label: t.name }))}
+                {...form.getInputProps('customerTypeId')}
+                onChange={(v) => {
+                  form.setFieldValue('customerTypeId', v ?? '');
+                  // Si el tipo tiene un solo descuento (ej. Broster) se propone; si tiene varios, se elige.
+                  const opts = types.find((t) => t.id === v)?.discountOptions ?? [];
+                  form.setFieldValue('discountPerKg', opts.length === 1 ? String(Number(opts[0])) : null);
+                }}
+              />
               <TextInput label="CI / NIT" {...form.getInputProps('documentId')} />
               <TextInput label="Teléfono" {...form.getInputProps('phone')} />
             </SimpleGrid>
@@ -182,6 +202,16 @@ export function CustomersPage() {
                   {...form.getInputProps('creditLimit')}
                 />
                 <Switch label="Crédito habilitado" mt={30} {...form.getInputProps('creditEnabled', { type: 'checkbox' })} />
+                {discountOptions.length > 0 && (
+                  <Select
+                    label="Descuento por kg"
+                    description="Se aplica solo en cada venta de este cliente"
+                    clearable
+                    placeholder="Sin descuento"
+                    data={discountOptions}
+                    {...form.getInputProps('discountPerKg')}
+                  />
+                )}
               </SimpleGrid>
             ) : (
               <Text size="xs" c="dimmed">Rango y crédito los asigna Administración.</Text>

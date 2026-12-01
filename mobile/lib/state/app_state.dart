@@ -205,12 +205,22 @@ class AppState extends ChangeNotifier {
     required String customerTypeId,
     String? phone,
     String? documentId,
+    double discountPerKg = 0,
+    String? photoDataUrl,
     String addressLabel = 'Principal',
     String? address,
     GeoPoint? location,
   }) async {
     final c = await workspace.createCustomer(
-        name: name, customerTypeId: customerTypeId, phone: phone, documentId: documentId, addressLabel: addressLabel, address: address, location: location);
+        photoDataUrl: photoDataUrl,
+        name: name,
+        customerTypeId: customerTypeId,
+        phone: phone,
+        documentId: documentId,
+        discountPerKg: discountPerKg,
+        addressLabel: addressLabel,
+        address: address,
+        location: location);
     await reload();
     unawaited(sync());
     return c;

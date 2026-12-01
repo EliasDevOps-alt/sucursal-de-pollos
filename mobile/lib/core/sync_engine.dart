@@ -119,7 +119,14 @@ class SyncEngine {
     await db.replaceCatalog(
       products: (data['products'] as List).map((j) => Product.fromJson(Map<String, dynamic>.from(j as Map))).toList(),
       customers: (data['customers'] as List).map((j) => Customer.fromJson(Map<String, dynamic>.from(j as Map))).toList(),
-      customerTypes: (data['customerTypes'] as List).map((j) => {'id': j['id'] as String, 'name': j['name'] as String}).toList(),
+      customerTypes: (data['customerTypes'] as List)
+          .map((j) => {
+                'id': j['id'] as String,
+                'name': j['name'] as String,
+                // El servidor manda los montos como texto decimal ("0.20"); se guardan normalizados ("0.2,0.1").
+                'discountOptions': ((j['discountOptions'] as List?) ?? []).map((o) => double.parse(o.toString()).toString()).join(','),
+              })
+          .toList(),
     );
 
     final pendingOps = await db.outbox();

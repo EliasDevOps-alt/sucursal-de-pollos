@@ -7,6 +7,8 @@ import { D, money } from '../common/decimal';
 import { SequenceService } from '../common/sequence.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { AddressDto, CreateCustomerDto, UpdateCustomerDto, UpdateRankDto } from './dto/customer.dto';
+import { discountPerKgError } from './discount';
+import { parsePhoto } from './photo';
 import { suggestRank } from './rank-suggestions';
 
 const listInclude = {
@@ -129,7 +131,43 @@ export class CustomersService {
     });
     if (!customer) throw new NotFoundException('Cliente no encontrado');
     const crates = await this.prisma.crateBalance.findUnique({ where: { holderType_holderId: { holderType: 'CUSTOMER', holderId: id } } });
-    return { ...withCredit(customer), cratesHeld: crates?.quantity ?? 0 };
+    const hasPhoto = (await this.prisma.customerPhoto.count({ where: { customerId: id } })) > 0;
+    return { ...withCredit(customer), cratesHeld: crates?.quantity ?? 0, hasPhoto };
+  }
+
+  /** Foto vigente de la fachada (la más reciente), o null si no tiene. */
+  async currentPhoto(customerId: string) {
+    const photo = await this.prisma.customerPhoto.findFirst({
+      where: { customerId },
+      orderBy: { createdAt: 'desc' },
+      select: { data: true, mimeType: true, createdAt: true },
+    });
+    if (!photo) throw new NotFoundException('El cliente no tiene foto');
+    return photo;
+  }
+
+  /**
+   * Guarda la foto de la fachada. Poner la primera la puede hacer quien administra clientes; cambiar una existente
+   * requiere la autorización de Administración. Las fotos anteriores quedan como historial.
+   */
+  async setPhoto(customerId: string, dataUrl: string, actor: AuthUser) {
+    const customer = await this.prisma.customer.findUnique({ where: { id: customerId }, select: { id: true } });
+    if (!customer) throw new NotFoundException('Cliente no encontrado');
+    const parsed = parsePhoto(dataUrl);
+    if ('error' in parsed) throw new BadRequestException(parsed.error);
+
+    const replacing = (await this.prisma.customerPhoto.count({ where: { customerId } })) > 0;
+    if (replacing && !actor.permissions.includes(PERMISSIONS.CUSTOMER_RANK_CHANGE)) {
+      throw new ForbiddenException('Cambiar la foto de un cliente requiere autorización de Administración');
+    }
+    await this.prisma.$transaction(async (tx) => {
+      const photo = await tx.customerPhoto.create({
+        data: { customerId, data: parsed.bytes, sizeBytes: parsed.bytes.length, createdById: actor.id },
+        select: { id: true },
+      });
+      await this.audit.log({ userId: actor.id, action: replacing ? 'customers.photo_change' : 'customers.photo_set', entityType: 'customer', entityId: customerId, newData: { photoId: photo.id, sizeBytes: parsed.bytes.length } }, tx);
+    });
+    return { ok: true, sizeBytes: parsed.bytes.length };
   }
 
   async create(dto: CreateCustomerDto, actor: AuthUser) {
@@ -137,6 +175,13 @@ export class CustomersService {
     if (dto.rankId && !rank) throw new BadRequestException('Rango inexistente');
     if (dto.rankId && !actor.permissions.includes(PERMISSIONS.CUSTOMER_RANK_CHANGE)) {
       throw new ForbiddenException('Asignar rango requiere autorización de Administración');
+    }
+    if (dto.discountPerKg) {
+      if (!actor.permissions.includes(PERMISSIONS.CUSTOMER_RANK_CHANGE)) throw new ForbiddenException('Asignar descuento requiere autorización de Administración');
+      const type = await this.prisma.customerType.findUnique({ where: { id: dto.customerTypeId } });
+      if (!type) throw new BadRequestException('Tipo de cliente inexistente');
+      const err = discountPerKgError(type.discountOptions, dto.discountPerKg, type.name);
+      if (err) throw new BadRequestException(err);
     }
 
     const { address, ...data } = dto;
@@ -173,6 +218,19 @@ export class CustomersService {
     }
     if (rankChanged && !rankChangeReason?.trim()) throw new BadRequestException('Indique el motivo del cambio de rango');
 
+    // Descuento por kg: al cambiarlo, o al cambiar de tipo, debe seguir siendo una opción del tipo.
+    const discountChanged = dto.discountPerKg !== undefined && !D(dto.discountPerKg).eq(before.discountPerKg);
+    const typeChanged = dto.customerTypeId !== undefined && dto.customerTypeId !== before.customerTypeId;
+    if (discountChanged && !actor.permissions.includes(PERMISSIONS.CUSTOMER_RANK_CHANGE)) {
+      throw new ForbiddenException('Cambiar el descuento requiere autorización de Administración');
+    }
+    if (discountChanged || typeChanged) {
+      const type = await this.prisma.customerType.findUnique({ where: { id: dto.customerTypeId ?? before.customerTypeId } });
+      if (!type) throw new BadRequestException('Tipo de cliente inexistente');
+      const err = discountPerKgError(type.discountOptions, dto.discountPerKg ?? before.discountPerKg, type.name);
+      if (err) throw new BadRequestException(err);
+    }
+
     await this.prisma.$transaction(async (tx) => {
       await tx.customer.update({ where: { id }, data });
       await this.audit.log(
@@ -181,7 +239,7 @@ export class CustomersService {
           action: rankChanged ? 'customer.rank_change' : 'customers.update',
           entityType: 'customer',
           entityId: id,
-          oldData: { rankId: before.rankId, creditLimit: before.creditLimit, creditEnabled: before.creditEnabled, status: before.status },
+          oldData: { rankId: before.rankId, creditLimit: before.creditLimit, creditEnabled: before.creditEnabled, discountPerKg: before.discountPerKg, status: before.status },
           newData: data,
           reason: rankChangeReason,
         },

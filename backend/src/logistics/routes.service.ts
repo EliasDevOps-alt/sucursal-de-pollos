@@ -302,7 +302,7 @@ export class RoutesService {
         }
       }
       // Los canastillos del pedido quedan como dato de la línea; los que se dejan de verdad los cuenta el chofer.
-      if (delivered.gt(0)) lines.push({ productId: item.productId, weightKg: delivered.toNumber(), crates: item.product.kgPerCrate ? item.orderedCrates || undefined : undefined });
+      if (delivered.gt(0)) lines.push({ productId: item.productId, weightKg: delivered.toNumber(), crates: item.product.kgPerCrate || item.product.unitsPerCrate ? item.orderedCrates || undefined : undefined });
     }
     if (!lines.length) throw new BadRequestException('No se entregó nada: registre la parada como no entregada, con su motivo');
 
@@ -539,7 +539,7 @@ export class RoutesService {
     }
     const stop = await tx.routeStop.findUniqueOrThrow({
       where: { id: stopId },
-      include: { items: { include: { product: { select: { name: true, kgPerCrate: true } } } }, creditAuthorizedBy: userRef },
+      include: { items: { include: { product: { select: { name: true, kgPerCrate: true, unitsPerCrate: true } } } }, creditAuthorizedBy: userRef },
     });
     if (stop.status !== StopStatus.PENDING) throw new ConflictException('Esta parada ya fue registrada');
     return { stop, route };
@@ -597,7 +597,7 @@ export class RoutesService {
           creditAuthorizedById: s.authorizeCredit ? actor.id : null,
           creditAuthReason: s.authorizeCredit ? s.creditReason!.trim() : null,
           items: {
-            create: presale.items.map((i) => ({ productId: i.productId, orderedWeightKg: i.weightKg, orderedQuantity: i.quantity, orderedCrates: i.crates })),
+            create: presale.items.map((i) => ({ productId: i.productId, orderedWeightKg: i.weightKg, orderedQuantity: i.quantity, orderedCrates: i.crates, orderedChickens: i.chickens })),
           },
         },
       });

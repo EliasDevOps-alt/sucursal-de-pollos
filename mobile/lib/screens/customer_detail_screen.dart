@@ -105,9 +105,30 @@ class CustomerDetailScreen extends StatelessWidget {
           Wrap(spacing: 8, runSpacing: 8, children: [
             Chip(label: Text(c.code ?? 'Nuevo (sin enviar)')),
             if (c.rank != null) Chip(label: Text('Rango ${c.rank} · ${c.discountPercentage.toStringAsFixed(0)} % desc.')),
+            if (c.discountPerKg > 0) Chip(label: Text('Descuento ${fmtBob(c.discountPerKg)} por kg')),
             Chip(label: Text(c.creditEnabled ? 'Crédito disp. ${fmtBob(c.creditAvailable)}' : 'Sin crédito')),
             if (c.currentDebt > 0) Chip(label: Text('Debe ${fmtBob(c.currentDebt)}')),
           ]),
+          if (c.hasPhoto) ...[
+            const SizedBox(height: 12),
+            // La foto no viaja con el catálogo (pesaría): se pide al servidor con la sesión y solo hay con conexión.
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Image.network(
+                '${s.api.baseUrl.replaceAll(RegExp(r'/+$'), '')}/customers/${c.id}/photo',
+                headers: {'Authorization': 'Bearer ${s.api.token}'},
+                height: 180,
+                width: double.infinity,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) => Container(
+                  height: 56,
+                  alignment: Alignment.center,
+                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                  child: const Text('Foto del negocio disponible con conexión'),
+                ),
+              ),
+            ),
+          ],
           if (c.phone != null) ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.phone), title: Text(c.phone!)),
           const SizedBox(height: 8),
           Row(children: [

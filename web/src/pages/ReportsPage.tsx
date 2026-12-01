@@ -32,6 +32,9 @@ function ProfitabilityTab({ range }: { range: { from: string; to: string } }) {
     queryFn: async () => (await api.get<Profitability>('/reports/profitability', { params: { ...range, ...filters, groupBy: group } })).data,
   });
 
+  // Las columnas de canastillos y pollos aparecen solo si en el período hubo ventas por canastillo.
+  const byCrate = (data?.totals.crates ?? 0) > 0 || (data?.totals.chickens ?? 0) > 0;
+
   // El gráfico muestra los 10 de mayor margen; la tabla, todos.
   const chartRows = [...(data?.rows ?? [])]
     .sort((a, b) => Number(b.margin) - Number(a.margin))
@@ -51,7 +54,11 @@ function ProfitabilityTab({ range }: { range: { from: string; to: string } }) {
         {data && (
           <>
             <SimpleGrid cols={{ base: 1, xs: 2, md: 4 }}>
-              <StatTile label="Ventas" value={fmtBob(data.totals.revenue)} hint={fmtKg(data.totals.kg)} />
+              <StatTile
+                label="Ventas"
+                value={fmtBob(data.totals.revenue)}
+                hint={data.totals.chickens > 0 ? `${fmtKg(data.totals.kg)} · ${data.totals.chickens} pollos` : fmtKg(data.totals.kg)}
+              />
               <StatTile label="Costo real de lotes" value={fmtBob(data.totals.cost)} />
               <StatTile label="Margen bruto" value={fmtBob(data.totals.margin)} />
               <StatTile label="Margen %" value={fmtPct(data.totals.marginPercentage)} />
@@ -94,6 +101,8 @@ function ProfitabilityTab({ range }: { range: { from: string; to: string } }) {
                       <Table.Th>{GROUP_LABELS[group]}</Table.Th>
                       <Table.Th ta="right">Ventas</Table.Th>
                       <Table.Th ta="right">Kg</Table.Th>
+                      {byCrate && <Table.Th ta="right">Canastillos</Table.Th>}
+                      {byCrate && <Table.Th ta="right">Pollos</Table.Th>}
                       <Table.Th ta="right">Ingreso</Table.Th>
                       <Table.Th ta="right">Costo real</Table.Th>
                       <Table.Th ta="right">Margen</Table.Th>
@@ -111,6 +120,8 @@ function ProfitabilityTab({ range }: { range: { from: string; to: string } }) {
                           </Table.Td>
                           <Table.Td ta="right">{r.sales}</Table.Td>
                           <Table.Td ta="right">{fmtKg(r.kg)}</Table.Td>
+                          {byCrate && <Table.Td ta="right">{r.crates || '—'}</Table.Td>}
+                          {byCrate && <Table.Td ta="right">{r.chickens || '—'}</Table.Td>}
                           <Table.Td ta="right">{fmtBob(r.revenue)}</Table.Td>
                           <Table.Td ta="right">{fmtBob(r.cost)}</Table.Td>
                           <Table.Td ta="right" fw={600} c={Number(r.margin) < 0 ? 'red' : undefined}>{fmtBob(r.margin)}</Table.Td>

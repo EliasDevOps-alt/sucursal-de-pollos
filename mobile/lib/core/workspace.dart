@@ -25,6 +25,8 @@ class Workspace {
     required String customerTypeId,
     String? phone,
     String? documentId,
+    double discountPerKg = 0,
+    String? photoDataUrl,
     String addressLabel = 'Principal',
     String? address,
     GeoPoint? location,
@@ -40,6 +42,7 @@ class Workspace {
       customerTypeId: customerTypeId,
       phone: _blankToNull(phone),
       documentId: _blankToNull(documentId),
+      discountPerKg: discountPerKg,
       addresses: addr == null ? [] : [addr],
       pendingSync: true,
     );
@@ -52,6 +55,9 @@ class Workspace {
         'id': customerId,
         'name': customer.name,
         'customerTypeId': customerTypeId,
+        if (discountPerKg > 0) 'discountPerKg': discountPerKg,
+        // La foto (JPEG ya comprimido) viaja en la cola y se guarda en el servidor al sincronizar.
+        if (photoDataUrl != null) 'photo': photoDataUrl,
         if (customer.phone != null) 'phone': customer.phone,
         if (customer.documentId != null) 'documentId': customer.documentId,
         if (addr != null) 'address': addr.toJson()..remove('isPrimary')..removeWhere((_, v) => v == null),

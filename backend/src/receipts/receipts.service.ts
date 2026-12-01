@@ -170,7 +170,7 @@ export class ReceiptsService {
       ],
       items: s.items.map((i) => ({
         description: i.product.name,
-        detail: `${i.crates ? `${i.crates} ${i.crates === 1 ? 'canastillo' : 'canastillos'} · ` : ''}${fmtKg(i.requestedWeightKg)} × ${fmtBob(i.unitPrice)}/kg${D(i.discountAmount).gt(0) ? ` − desc. ${fmtBob(i.discountAmount)}` : ''}${D(i.returnedWeightKg).gt(0) ? ` (devuelto ${fmtKg(i.returnedWeightKg)})` : ''}`,
+        detail: `${i.crates ? `${i.crates} ${i.crates === 1 ? 'canastillo' : 'canastillos'}${i.chickens ? ` (${i.chickens} pollos)` : ''} · ` : ''}${fmtKg(i.requestedWeightKg)} × ${fmtBob(i.unitPrice)}/kg${D(i.discountAmount).gt(0) ? ` − desc. ${fmtBob(i.discountAmount)}` : ''}${D(i.returnedWeightKg).gt(0) ? ` (devuelto ${fmtKg(i.returnedWeightKg)})` : ''}`,
         amount: fmtBob(i.subtotal),
       })),
       totals: [
@@ -223,7 +223,7 @@ export class ReceiptsService {
             const line = saleLine(i.productId);
             return {
               description: i.product.name,
-              detail: `Pedido ${i.orderedCrates ? `${i.orderedCrates} canast. (${fmtKg(i.orderedWeightKg)})` : fmtKg(i.orderedWeightKg)} · entregado ${fmtKg(i.deliveredWeightKg ?? 0)}${line ? ` × ${fmtBob(line.unitPrice)}/kg` : ''}${i.differenceReason ? ` (${i.differenceReason})` : ''}`,
+              detail: `Pedido ${i.orderedCrates ? `${i.orderedCrates} canast.${i.orderedChickens ? ` · ${i.orderedChickens} pollos` : ''} (${fmtKg(i.orderedWeightKg)})` : fmtKg(i.orderedWeightKg)} · entregado ${fmtKg(i.deliveredWeightKg ?? 0)}${line ? ` × ${fmtBob(line.unitPrice)}/kg` : ''}${i.differenceReason ? ` (${i.differenceReason})` : ''}`,
               amount: line ? fmtBob(line.subtotal) : undefined,
             };
           }),

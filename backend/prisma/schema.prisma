@@ -446,6 +446,9 @@ model Product {
   categoryId String   @map("category_id") @db.Uuid
   saleUnit   SaleUnit @default(KG) @map("sale_unit")
   kgPerCrate Decimal? @map("kg_per_crate") @db.Decimal(8, 3) // si tiene valor, se vende también por canastillo (peso aproximado de uno lleno)
+  unitsPerCrate Int?  @map("units_per_crate") // pollos que lleva un canastillo de este producto/tamaño (ej. grande 10, mediano 12, pequeño 15); también habilita la venta por canastillo
+  shelfLifeMinDays Int? @map("shelf_life_min_days") // vida útil mínima en días (ej. pollo: 3); desde ahí el lote se marca "por vencer"
+  shelfLifeMaxDays Int? @map("shelf_life_max_days") // vida útil máxima en días (ej. pollo: 5); prellena el vencimiento al recibir
   minStockKg Decimal  @default(0) @map("min_stock_kg") @db.Decimal(14, 3) // alerta de stock bajo (0 = sin alerta)
   isActive   Boolean  @default(true) @map("is_active")
   createdAt  DateTime @default(now()) @map("created_at")
@@ -690,6 +693,8 @@ model CustomerType {
   id        String     @id @default(uuid()) @db.Uuid
   name      String     @unique
   isActive  Boolean    @default(true) @map("is_active")
+  // Descuentos permitidos en Bs por kg para este tipo (ej. Broster: 0.50; Frial: 0.20 y 0.10). Vacío = sin descuento por kg.
+  discountOptions Decimal[] @default([]) @map("discount_options") @db.Decimal(8, 2)
   customers Customer[]
 
   @@map("customer_types")
@@ -718,8 +723,9 @@ model Customer {
   customerTypeId String         @map("customer_type_id") @db.Uuid
   rankId         String?        @map("rank_id") @db.Uuid
   creditEnabled  Boolean        @default(false) @map("credit_enabled")
+  discountPerKg  Decimal        @default(0) @map("discount_per_kg") @db.Decimal(8, 2) // descuento en Bs por kg en cada venta; debe ser una de las opciones de su tipo
   creditLimit    Decimal        @default(0) @map("credit_limit") @db.Decimal(14, 2)
-  currentDebt    Decimal        @default(0) @map("current_debt") @db.Decimal(14, 2) // saldo materializado
+  currentDebt   Decimal        @default(0) @map("current_debt") @db.Decimal(14, 2) // saldo materializado
   phone          String?
   status         CustomerStatus @default(ACTIVE)
   createdById    String?        @map("created_by_id") @db.Uuid
@@ -737,8 +743,26 @@ model Customer {
   visits              Visit[]
   returns             SaleReturn[]
   routeStops          RouteStop[]
+  photos              CustomerPhoto[]
 
   @@map("customers")
+}
+
+/// Foto de referencia de la fachada del negocio. Se guarda comprimida (JPEG) en la base, así entra en el respaldo diario.
+/// Cada cambio agrega una fila: la vigente es la más reciente y las anteriores quedan como historial.
+model CustomerPhoto {
+  id          String   @id @default(uuid()) @db.Uuid
+  customerId  String   @map("customer_id") @db.Uuid
+  data        Bytes
+  mimeType    String   @default("image/jpeg") @map("mime_type")
+  sizeBytes   Int      @map("size_bytes")
+  createdById String?  @map("created_by_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  customer Customer @relation(fields: [customerId], references: [id])
+
+  @@index([customerId, createdAt])
+  @@map("customer_photos")
 }
 
 model CustomerAddress {
@@ -815,6 +839,7 @@ model SaleItem {
   requestedWeightKg   Decimal @map("requested_weight_kg") @db.Decimal(14, 3)
   requestedQuantity   Decimal @default(0) @map("requested_quantity") @db.Decimal(14, 3)
   crates              Int     @default(0) // venta por canastillo: cuántos lleva (el precio sigue siendo por kg)
+  chickens            Int     @default(0) // pollos que lleva (canastillos × pollos por canastillo del producto al vender); 0 = no se cuenta
   originalUnitPrice   Decimal @map("original_unit_price") @db.Decimal(14, 4) // precio sugerido
   unitPrice           Decimal @map("unit_price") @db.Decimal(14, 4) // precio final aplicado
   discountAmount      Decimal @default(0) @map("discount_amount") @db.Decimal(14, 2)
@@ -896,6 +921,7 @@ model PresaleItem {
   productId String  @map("product_id") @db.Uuid
   quantity  Decimal @default(0) @db.Decimal(14, 3)
   crates    Int     @default(0) // pedido por canastillo
+  chickens  Int     @default(0) // pollos pedidos (canastillos × pollos por canastillo del producto); 0 = no se cuenta
   weightKg  Decimal @map("weight_kg") @db.Decimal(14, 3)
   unitPrice Decimal @map("unit_price") @db.Decimal(14, 4)
   subtotal  Decimal @db.Decimal(14, 2)
@@ -1299,6 +1325,7 @@ model RouteStopItem {
   orderedWeightKg   Decimal  @map("ordered_weight_kg") @db.Decimal(14, 3)
   orderedQuantity   Decimal  @default(0) @map("ordered_quantity") @db.Decimal(14, 3)
   orderedCrates     Int      @default(0) @map("ordered_crates")
+  orderedChickens   Int      @default(0) @map("ordered_chickens")
   deliveredWeightKg Decimal? @map("delivered_weight_kg") @db.Decimal(14, 3)
   differenceReason  String?  @map("difference_reason")
 

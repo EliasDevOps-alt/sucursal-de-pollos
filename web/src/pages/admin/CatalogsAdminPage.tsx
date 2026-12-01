@@ -1,4 +1,4 @@
-import { ActionIcon, Badge, Button, Card, Group, Modal, NumberInput, Stack, Switch, Table, Tabs, Text, TextInput } from '@mantine/core';
+import { ActionIcon, Badge, Button, Card, Group, Modal, NumberInput, Stack, Switch, Table, Tabs, TagsInput, Text, TextInput } from '@mantine/core';
 import { IconEdit, IconPlus } from '@tabler/icons-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -14,6 +14,7 @@ interface CustomerTypeRow {
   id: string;
   name: string;
   isActive: boolean;
+  discountOptions: string[];
   _count: { customers: number };
 }
 
@@ -90,6 +91,7 @@ function CustomerTypesTab() {
   const [editing, setEditing] = useState<CustomerTypeRow | 'new' | null>(null);
   const [name, setName] = useState('');
   const [active, setActive] = useState(true);
+  const [discounts, setDiscounts] = useState<string[]>([]);
   const { data, isLoading, error } = useQuery({
     queryKey: ['admin-customer-types'],
     queryFn: async () => (await api.get<CustomerTypeRow[]>('/admin/customer-types')).data,
@@ -97,11 +99,16 @@ function CustomerTypesTab() {
   const open = (t: CustomerTypeRow | 'new') => {
     setName(t === 'new' ? '' : t.name);
     setActive(t === 'new' ? true : t.isActive);
+    setDiscounts(t === 'new' ? [] : t.discountOptions.map((d) => String(Number(d))));
     setEditing(t);
   };
+  // Montos válidos (Bs por kg): números mayores que 0 con hasta 2 decimales.
+  const discountValues = discounts.map(Number).filter((n) => Number.isFinite(n) && n > 0).map((n) => Math.round(n * 100) / 100);
   const save = useMutation({
     mutationFn: async () =>
-      editing === 'new' ? api.post('/customer-types', { name }) : api.patch(`/customer-types/${(editing as CustomerTypeRow).id}`, { name, isActive: active }),
+      editing === 'new'
+        ? api.post('/customer-types', { name, discountOptions: discountValues })
+        : api.patch(`/customer-types/${(editing as CustomerTypeRow).id}`, { name, isActive: active, discountOptions: discountValues }),
     onSuccess: () => {
       notifyOk('Tipo de cliente guardado');
       qc.invalidateQueries({ queryKey: ['admin-customer-types'] });
@@ -119,12 +126,13 @@ function CustomerTypesTab() {
       <Card withBorder p={0}>
         <Table striped>
           <Table.Thead>
-            <Table.Tr><Table.Th>Nombre</Table.Th><Table.Th ta="right">Clientes</Table.Th><Table.Th>Estado</Table.Th><Table.Th /></Table.Tr>
+            <Table.Tr><Table.Th>Nombre</Table.Th><Table.Th>Descuentos (Bs por kg)</Table.Th><Table.Th ta="right">Clientes</Table.Th><Table.Th>Estado</Table.Th><Table.Th /></Table.Tr>
           </Table.Thead>
           <Table.Tbody>
             {data?.map((t) => (
               <Table.Tr key={t.id}>
                 <Table.Td fw={500}>{t.name}</Table.Td>
+                <Table.Td>{t.discountOptions.length ? t.discountOptions.map((d) => Number(d).toFixed(2)).join(' · ') : '—'}</Table.Td>
                 <Table.Td ta="right">{t._count.customers}</Table.Td>
                 <Table.Td><Badge variant="light" color={t.isActive ? 'green' : 'gray'}>{t.isActive ? 'Activo' : 'Inactivo'}</Badge></Table.Td>
                 <Table.Td>{can('catalog.manage') && <ActionIcon variant="subtle" onClick={() => open(t)} aria-label="Editar"><IconEdit size={16} /></ActionIcon>}</Table.Td>
@@ -136,6 +144,13 @@ function CustomerTypesTab() {
       <Modal opened={editing !== null} onClose={() => setEditing(null)} title={editing === 'new' ? 'Nuevo tipo de cliente' : 'Editar tipo de cliente'}>
         <Stack>
           <TextInput label="Nombre" withAsterisk placeholder="Restaurante" value={name} onChange={(e) => setName(e.currentTarget.value)} />
+          <TagsInput
+            label="Descuentos permitidos (Bs por kg)"
+            description="Al crear un cliente de este tipo se elige uno de estos. Ej.: 0.50 (Broster) o 0.20 y 0.10 (Frial). Escriba el monto y Enter"
+            placeholder="0.50"
+            value={discounts}
+            onChange={setDiscounts}
+          />
           {editing !== 'new' && (
             <Switch label="Activo" description="Un tipo inactivo no se ofrece al registrar clientes nuevos" checked={active} onChange={(e) => setActive(e.currentTarget.checked)} />
           )}

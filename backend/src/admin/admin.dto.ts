@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsBoolean, IsDateString, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, IsUUID, Max, Min } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsDateString, IsIn, IsInt, IsNotEmpty, IsNumber, IsOptional, IsPositive, IsString, IsUUID, Max, Min } from 'class-validator';
 
 export class CustomerTypeDto {
   @ApiProperty({ example: 'Restaurante' })
@@ -12,6 +12,14 @@ export class CustomerTypeDto {
   @IsOptional()
   @IsBoolean()
   isActive?: boolean;
+
+  @ApiPropertyOptional({ type: [Number], description: 'Descuentos permitidos en Bs por kg para este tipo (ej. [0.2, 0.1])', example: [0.5] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(6)
+  @IsNumber({ maxDecimalPlaces: 2 }, { each: true })
+  @IsPositive({ each: true })
+  discountOptions?: number[];
 }
 
 export class AuditFiltersDto {

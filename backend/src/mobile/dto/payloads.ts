@@ -18,6 +18,7 @@ import {
   IsUUID,
   Matches,
   Min,
+  MaxLength,
   validate,
   ValidateNested,
 } from 'class-validator';
@@ -53,6 +54,18 @@ export class CustomerCreatePayload {
 
   @IsUUID()
   customerTypeId: string;
+
+  /** Foto de la fachada (JPEG comprimido, data URL); opcional. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(700_000)
+  photo?: string;
+
+  /** Descuento en Bs por kg: 0 o una de las opciones del tipo de cliente. */
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  discountPerKg?: number;
 
   @IsOptional()
   @IsString()

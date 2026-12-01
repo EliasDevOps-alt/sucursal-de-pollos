@@ -34,6 +34,11 @@ export interface Product {
   saleUnit: 'KG' | 'CANASTILLO' | 'UNIDAD';
   /** Si tiene valor, se vende también por canastillo (peso aproximado de uno lleno). */
   kgPerCrate: Dec | null;
+  /** Pollos que lleva un canastillo de este producto/tamaño; también habilita la venta por canastillo. */
+  unitsPerCrate: number | null;
+  /** Vida útil en días: mínima (desde ahí "por vencer") y máxima (vencimiento propuesto al recibir). */
+  shelfLifeMinDays: number | null;
+  shelfLifeMaxDays: number | null;
   minStockKg: Dec;
   isActive: boolean;
   category: Ref;
@@ -133,6 +138,8 @@ export interface LotListItem {
   availableQuantity: Dec;
   currentPrice: LotPrice | null;
   daysToExpiry: number;
+  /** Días antes del vencimiento desde los que está "por vencer" (vida útil máx − mín); null = umbral general. */
+  expiryWarnDays: number | null;
 }
 
 export interface KardexRow {
@@ -164,6 +171,7 @@ export interface LotDetail {
   shrinkageTreatment: ShrinkageTreatment;
   availableWeightKg: Dec;
   daysToExpiry: number;
+  expiryWarnDays: number | null;
   product: Product;
   purchase: { id: string; purchaseNumber: string; purchaseDate: string; supplier: Ref };
   reception: { receivedAt: string; receivedBy: { fullName: string } };
@@ -215,6 +223,8 @@ export interface Customer {
   phone: string | null;
   customerTypeId: string;
   rankId: string | null;
+  /** Descuento en Bs por kg en cada venta (0 = sin descuento). */
+  discountPerKg: Dec;
   creditEnabled: boolean;
   creditLimit: Dec;
   currentDebt: Dec;
@@ -239,6 +249,8 @@ export interface ReceivableMovement {
 
 export interface CustomerDetail extends Customer {
   cratesHeld: number;
+  /** Tiene foto de la fachada (se pide aparte en /customers/:id/photo). */
+  hasPhoto: boolean;
   sales: { id: string; saleNumber: string; createdAt: string; totalAmount: Dec; paymentStatus: PaymentStatus; status: SaleStatus }[];
   receivableMovements: ReceivableMovement[];
 }
@@ -271,6 +283,8 @@ export interface SaleQuote {
   saleMode: 'CENTRAL' | 'BRANCH' | 'PRESALE';
   customer: { id: string; name: string; rank: string | null; creditEnabled: boolean; creditAvailable: Dec } | null;
   discountPercentage: Dec;
+  /** Descuento fijo en Bs por kg del cliente (según su tipo). */
+  discountPerKg: Dec;
   lines: {
     productId: string;
     productName: string;
@@ -328,6 +342,7 @@ export interface SaleDetail extends Omit<SaleListItem, '_count'> {
     product: Ref;
     requestedWeightKg: Dec;
     crates: number;
+    chickens: number;
     returnedWeightKg: Dec;
     returnedAmount: Dec;
     originalUnitPrice: Dec;
@@ -455,7 +470,7 @@ export interface DayPoint {
 
 export interface Alerts {
   today: string;
-  expiringLots: { id: string; lotCode: string; product: string; warehouse: string; expiryDate: string; daysToExpiry: number; weightKg: Dec; costValue: Dec }[];
+  expiringLots: { id: string; lotCode: string; product: string; warehouse: string; expiryDate: string; daysToExpiry: number; expiryWarnDays: number | null; weightKg: Dec; costValue: Dec }[];
   lowStock: { id: string; code: string; name: string; minStockKg: Dec; stockKg: Dec }[];
 }
 
@@ -510,6 +525,9 @@ export interface ProfitRow {
   detail: string | null;
   kg: Dec;
   sales: number;
+  /** Pollos y canastillos vendidos (antes de devoluciones); 0 en el agrupado por lote. */
+  chickens: number;
+  crates: number;
   revenue: Dec;
   cost: Dec;
   margin: Dec;
@@ -519,7 +537,7 @@ export interface ProfitRow {
 export interface Profitability {
   range: { from: string; to: string };
   groupBy: 'product' | 'lot' | 'customer' | 'seller';
-  totals: { revenue: Dec; cost: Dec; margin: Dec; marginPercentage: Dec; kg: Dec };
+  totals: { revenue: Dec; cost: Dec; margin: Dec; marginPercentage: Dec; kg: Dec; chickens: number; crates: number };
   rows: ProfitRow[];
 }
 
@@ -568,7 +586,7 @@ export interface PresaleDetail extends Omit<PresaleListItem, '_count' | 'sale'> 
   customer: { id: string; code: string; name: string; phone: string | null; creditEnabled: boolean };
   address: CustomerAddress | null;
   sale: { id: string; saleNumber: string; totalAmount: Dec } | null;
-  items: { id: string; productId: string; weightKg: Dec; quantity: Dec; crates: number; unitPrice: Dec; subtotal: Dec; notes: string | null; product: Ref }[];
+  items: { id: string; productId: string; weightKg: Dec; quantity: Dec; crates: number; chickens: number; unitPrice: Dec; subtotal: Dec; notes: string | null; product: Ref }[];
 }
 
 // ── Cobranza ───────────────────────────────────────────────

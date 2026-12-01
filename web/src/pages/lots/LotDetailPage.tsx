@@ -91,7 +91,7 @@ export function LotDetailPage() {
             title={`Lote ${lot.lotCode}`}
             subtitle={lot.product.name}
             actions={
-              <Badge size="lg" variant="light" color={expiryColor(lot.daysToExpiry)}>
+              <Badge size="lg" variant="light" color={expiryColor(lot.daysToExpiry, lot.expiryWarnDays)}>
                 Vence {fmtDate(lot.expiryDate)} · {expiryLabel(lot.daysToExpiry)}
               </Badge>
             }

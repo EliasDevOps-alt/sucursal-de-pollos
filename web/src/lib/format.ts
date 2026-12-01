@@ -45,10 +45,10 @@ export const TREATMENT_LABELS: Record<string, string> = {
   INCORPORATE: 'Incorporada al costo',
 };
 
-/** Color de alerta según días para vencer. */
-export function expiryColor(days: number) {
+/** Color de alerta según días para vencer; `warnDays` = ventana "por vencer" del producto (vida útil máx − mín). */
+export function expiryColor(days: number, warnDays?: number | null) {
   if (days < 0) return 'red';
-  if (days <= 2) return 'orange';
+  if (days <= (warnDays ?? 2)) return 'orange';
   if (days <= 5) return 'yellow';
   return 'green';
 }

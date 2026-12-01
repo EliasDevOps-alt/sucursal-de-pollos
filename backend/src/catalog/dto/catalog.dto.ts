@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import { SaleUnit } from '@prisma/client';
-import { IsBoolean, IsEnum, IsNotEmpty, IsNumber, IsOptional, IsPositive, IsString, IsUUID, Matches, Min } from 'class-validator';
+import { IsBoolean, IsEnum, IsInt, IsNotEmpty, IsNumber, IsOptional, IsPositive, IsString, IsUUID, Matches, Min } from 'class-validator';
 
 const CODE_RULE = /^[A-Z0-9-]{2,20}$/;
 const CODE_MSG = 'El código debe tener 2–20 caracteres: mayúsculas, números o guion';
@@ -57,6 +57,24 @@ export class CreateProductDto {
   @IsNumber({ maxDecimalPlaces: 3 })
   @IsPositive()
   kgPerCrate?: number | null;
+
+  @ApiPropertyOptional({ description: 'Pollos que lleva un canastillo de este producto (ej. grande 10, mediano 12, pequeño 15); también habilita la venta por canastillo (null = no)', example: 10 })
+  @IsOptional()
+  @IsInt()
+  @IsPositive()
+  unitsPerCrate?: number | null;
+
+  @ApiPropertyOptional({ description: 'Vida útil mínima en días: desde ahí el lote se marca "por vencer" (null = sin dato)', example: 3 })
+  @IsOptional()
+  @IsInt()
+  @IsPositive()
+  shelfLifeMinDays?: number | null;
+
+  @ApiPropertyOptional({ description: 'Vida útil máxima en días: prellena el vencimiento al recibir (null = sin dato)', example: 5 })
+  @IsOptional()
+  @IsInt()
+  @IsPositive()
+  shelfLifeMaxDays?: number | null;
 
   @ApiPropertyOptional({ description: 'Stock mínimo en kg para alerta (0 = sin alerta)', example: 100 })
   @IsOptional()

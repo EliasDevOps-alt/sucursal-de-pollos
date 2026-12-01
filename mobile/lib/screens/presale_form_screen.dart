@@ -20,13 +20,15 @@ class _Line {
   final TextEditingController units;
   /// Pedido por canastillo (solo productos con peso por canastillo); los kilos quedan como estimación.
   final TextEditingController crates;
-  bool get byCrate => product.kgPerCrate != null;
+  bool get byCrate => product.kgPerCrate != null || product.unitsPerCrate != null;
   int get crateCount => byCrate ? int.tryParse(crates.text) ?? 0 : 0;
+  /// Total de pollos pedidos (canastillos × pollos por canastillo); null si el producto no los cuenta.
+  int? get chickenCount => product.unitsPerCrate == null ? null : crateCount * product.unitsPerCrate!;
   double get weight => double.tryParse(kg.text.replaceAll(',', '.')) ?? 0;
 
-  /// Al cambiar los canastillos se estiman los kilos (canastillos × peso aproximado de uno lleno).
+  /// Al cambiar los canastillos se estiman los kilos (canastillos × peso aproximado de uno lleno), si se conoce.
   void cratesChanged() {
-    if (crateCount > 0) kg.text = _num(double.parse((crateCount * product.kgPerCrate!).toStringAsFixed(3)));
+    if (crateCount > 0 && product.kgPerCrate != null) kg.text = _num(double.parse((crateCount * product.kgPerCrate!).toStringAsFixed(3)));
   }
   double get price => quotedPrice ?? product.referencePrice ?? 0;
 
@@ -153,6 +155,7 @@ class _PresaleFormScreenState extends State<PresaleFormScreen> {
                   ? null
                   : Text([
                       if (_customer!.rank != null) 'Rango ${_customer!.rank} (${_customer!.discountPercentage.toStringAsFixed(0)} % desc.)',
+                      if (_customer!.discountPerKg > 0) 'Descuento ${fmtBob(_customer!.discountPerKg)}/kg',
                       _customer!.creditEnabled ? 'Crédito disp. ${fmtBob(_customer!.creditAvailable)}' : 'Sin crédito',
                     ].join(' · ')),
               trailing: _isEdit ? null : const Icon(Icons.chevron_right),
@@ -186,7 +189,7 @@ class _PresaleFormScreenState extends State<PresaleFormScreen> {
                     Text(
                       l.product.referencePrice == null
                           ? 'Sin precio de referencia (sin stock)'
-                          : '${fmtBob(l.price)}/kg · disponible ${fmtKg(l.product.availableKg)}${l.byCrate ? ' · canastillo ≈ ${fmtKg(l.product.kgPerCrate!)}' : ''}',
+                          : '${fmtBob(l.price)}/kg · disponible ${fmtKg(l.product.availableKg)}${l.byCrate ? ' · canastillo${l.product.unitsPerCrate != null ? ' ${l.product.unitsPerCrate} pollos' : ''}${l.product.kgPerCrate != null ? ' ≈ ${fmtKg(l.product.kgPerCrate!)}' : ''}' : ''}',
                       style: TextStyle(color: l.product.availableKg <= 0 ? cs.error : null, fontSize: 12),
                     ),
                     const SizedBox(height: 8),
@@ -207,7 +210,12 @@ class _PresaleFormScreenState extends State<PresaleFormScreen> {
                                 controller: l.crates,
                                 keyboardType: TextInputType.number,
                                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                                decoration: const InputDecoration(labelText: 'Canastillos', border: OutlineInputBorder(), isDense: true),
+                                decoration: InputDecoration(
+                                  labelText: 'Canastillos',
+                                  helperText: l.chickenCount != null && l.crateCount > 0 ? '= ${l.chickenCount} pollos' : null,
+                                  border: const OutlineInputBorder(),
+                                  isDense: true,
+                                ),
                                 onChanged: (_) => setState(l.cratesChanged),
                               )
                             : TextField(

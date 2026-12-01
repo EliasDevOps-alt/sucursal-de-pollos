@@ -1,11 +1,11 @@
-import { Body, Controller, Get, Param, ParseBoolPipe, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseBoolPipe, ParseUUIDPipe, Patch, Post, Put, Query, StreamableFile } from '@nestjs/common';
 import { ApiBearerAuth, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { AuthUser } from '../auth/auth-user';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
 import { PERMISSIONS } from '../auth/permissions';
 import { CustomersService } from './customers.service';
-import { AddressDto, CreateCustomerDto, UpdateCustomerDto, UpdateRankDto } from './dto/customer.dto';
+import { AddressDto, CreateCustomerDto, SetPhotoDto, UpdateCustomerDto, UpdateRankDto } from './dto/customer.dto';
 
 const { CUSTOMERS_VIEW, CUSTOMERS_MANAGE } = PERMISSIONS;
 
@@ -55,6 +55,20 @@ export class CustomersController {
   @RequirePermissions(CUSTOMERS_VIEW)
   findOne(@Param('id', ParseUUIDPipe) id: string) {
     return this.customers.findOne(id);
+  }
+
+  /** Foto de la fachada (imagen JPEG). Solo con sesión iniciada: no es un enlace público. */
+  @Get('customers/:id/photo')
+  @RequirePermissions(CUSTOMERS_VIEW)
+  async photo(@Param('id', ParseUUIDPipe) id: string) {
+    const photo = await this.customers.currentPhoto(id);
+    return new StreamableFile(photo.data, { type: photo.mimeType, disposition: 'inline' });
+  }
+
+  @Put('customers/:id/photo')
+  @RequirePermissions(CUSTOMERS_MANAGE)
+  setPhoto(@Param('id', ParseUUIDPipe) id: string, @Body() dto: SetPhotoDto, @CurrentUser() user: AuthUser) {
+    return this.customers.setPhoto(id, dto.photo, user);
   }
 
   @Post('customers')

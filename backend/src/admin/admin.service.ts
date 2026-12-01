@@ -16,9 +16,14 @@ export class AdminService {
     return this.prisma.customerType.findMany({ include: { _count: { select: { customers: true } } }, orderBy: { name: 'asc' } });
   }
 
+  /** Opciones de descuento sin repetidos, de mayor a menor. */
+  private options(values: number[] = []) {
+    return [...new Set(values)].sort((a, b) => b - a);
+  }
+
   async createCustomerType(dto: CustomerTypeDto, actorId: string) {
-    const type = await this.unique(() => this.prisma.customerType.create({ data: { name: dto.name.trim() } }));
-    await this.audit.log({ userId: actorId, action: 'customer_types.create', entityType: 'customer_type', entityId: type.id, newData: { name: type.name } });
+    const type = await this.unique(() => this.prisma.customerType.create({ data: { name: dto.name.trim(), discountOptions: this.options(dto.discountOptions) } }));
+    await this.audit.log({ userId: actorId, action: 'customer_types.create', entityType: 'customer_type', entityId: type.id, newData: { name: type.name, discountOptions: type.discountOptions } });
     return type;
   }
 
@@ -26,7 +31,10 @@ export class AdminService {
     const before = await this.prisma.customerType.findUnique({ where: { id } });
     if (!before) throw new NotFoundException('Tipo de cliente no encontrado');
     const type = await this.unique(() =>
-      this.prisma.customerType.update({ where: { id }, data: { name: dto.name.trim(), isActive: dto.isActive } }),
+      this.prisma.customerType.update({
+        where: { id },
+        data: { name: dto.name.trim(), isActive: dto.isActive, discountOptions: dto.discountOptions ? this.options(dto.discountOptions) : undefined },
+      }),
     );
     await this.audit.log({ userId: actorId, action: 'customer_types.update', entityType: 'customer_type', entityId: id, oldData: before, newData: type });
     return type;

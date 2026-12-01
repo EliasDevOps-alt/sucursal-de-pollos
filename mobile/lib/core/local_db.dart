@@ -17,11 +17,12 @@ class LocalDb {
     final db = await f.openDatabase(
       dbPath,
       options: OpenDatabaseOptions(
-        version: 3,
+        version: 4,
         onUpgrade: (db, oldVersion, _) async {
-          // v2: rutas de entrega del chofer. v3: cobros del cobrador.
+          // v2: rutas de entrega del chofer. v3: cobros del cobrador. v4: descuentos por kg de cada tipo de cliente.
           if (oldVersion < 2) await db.execute('CREATE TABLE routes (id TEXT PRIMARY KEY, route_date TEXT, json TEXT)');
           if (oldVersion < 3) await db.execute('CREATE TABLE collections (id TEXT PRIMARY KEY, collected_at TEXT, json TEXT)');
+          if (oldVersion < 4) await db.execute('ALTER TABLE customer_types ADD COLUMN discount_options TEXT');
         },
         onCreate: (db, _) async {
           await db.execute('CREATE TABLE collections (id TEXT PRIMARY KEY, collected_at TEXT, json TEXT)');
@@ -29,7 +30,7 @@ class LocalDb {
           await db.execute('CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT)');
           await db.execute('CREATE TABLE products (id TEXT PRIMARY KEY, name TEXT, json TEXT)');
           await db.execute('CREATE TABLE customers (id TEXT PRIMARY KEY, name TEXT, json TEXT)');
-          await db.execute('CREATE TABLE customer_types (id TEXT PRIMARY KEY, name TEXT)');
+          await db.execute('CREATE TABLE customer_types (id TEXT PRIMARY KEY, name TEXT, discount_options TEXT)');
           await db.execute('CREATE TABLE presales (id TEXT PRIMARY KEY, created_at TEXT, json TEXT)');
           await db.execute(
               'CREATE TABLE outbox (id TEXT PRIMARY KEY, type TEXT, payload TEXT, created_at TEXT, state TEXT, error TEXT, attempts INTEGER)');
@@ -64,8 +65,10 @@ class LocalDb {
       .map((r) => Customer.fromJson(jsonDecode(r['json'] as String) as Map<String, dynamic>))
       .toList();
 
-  Future<List<Map<String, String>>> customerTypes() async =>
-      (await _db.query('customer_types', orderBy: 'name')).map((r) => {'id': r['id'] as String, 'name': r['name'] as String}).toList();
+  /// Tipos de cliente; `discountOptions` son los descuentos permitidos en Bs por kg, separados por coma ("0.2,0.1"; vacío = ninguno).
+  Future<List<Map<String, String>>> customerTypes() async => (await _db.query('customer_types', orderBy: 'name'))
+      .map((r) => {'id': r['id'] as String, 'name': r['name'] as String, 'discountOptions': (r['discount_options'] as String?) ?? ''})
+      .toList();
 
   Future<void> saveCustomer(Customer c) =>
       _db.insert('customers', {'id': c.id, 'name': c.name, 'json': jsonEncode(c.toJson())}, conflictAlgorithm: ConflictAlgorithm.replace);
@@ -90,7 +93,7 @@ class LocalDb {
         await tx.insert('customers', {'id': c.id, 'name': c.name, 'json': jsonEncode(c.toJson())});
       }
       for (final t in customerTypes) {
-        await tx.insert('customer_types', {'id': t['id'], 'name': t['name']});
+        await tx.insert('customer_types', {'id': t['id'], 'name': t['name'], 'discount_options': t['discountOptions'] ?? ''});
       }
     });
   }

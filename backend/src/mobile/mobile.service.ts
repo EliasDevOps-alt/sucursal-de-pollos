@@ -3,6 +3,8 @@ import { CustomerStatus, PresaleStatus, Prisma, SyncStatus } from '@prisma/clien
 import { AuditService } from '../audit/audit.service';
 import { AuthUser } from '../auth/auth-user';
 import { D, kg, money, ZERO } from '../common/decimal';
+import { discountPerKgError } from '../customers/discount';
+import { parsePhoto } from '../customers/photo';
 import { SequenceService } from '../common/sequence.service';
 import { PERMISSIONS } from '../auth/permissions';
 import { CollectionsService } from '../collections/collections.service';
@@ -97,8 +99,9 @@ export class MobileService {
     const stockByProduct = new Map(stock.map((s) => [s.product_id, s]));
 
     // Para cobrar: canastillos que tiene cada cliente y desde cuándo debe (cargo más antiguo sin saldar).
-    const debtInfo = await this.prisma.$queryRaw<{ id: string; crates: number | null; oldest_charge: Date | null }[]>`
+    const debtInfo = await this.prisma.$queryRaw<{ id: string; crates: number | null; oldest_charge: Date | null; has_photo: boolean }[]>`
       SELECT c.id,
+        EXISTS (SELECT 1 FROM customer_photos cp WHERE cp.customer_id = c.id) AS has_photo,
         (SELECT cb.quantity FROM crate_balances cb WHERE cb.holder_type = 'CUSTOMER' AND cb.holder_id = c.id) AS crates,
         CASE WHEN c.current_debt > 0 THEN (SELECT MIN(rm.created_at) FROM receivable_movements rm
           WHERE rm.customer_id = c.id AND rm.movement_type = 'CHARGE'
@@ -137,6 +140,7 @@ export class MobileService {
           category: p.category.name,
           saleUnit: p.saleUnit,
           kgPerCrate: p.kgPerCrate,
+          unitsPerCrate: p.unitsPerCrate,
           referencePrice: s?.fefo_price ? D(s.fefo_price) : null,
           availableKg: s ? kg(D(s.available_kg)) : ZERO,
         };
@@ -150,10 +154,12 @@ export class MobileService {
         customerTypeId: c.customerTypeId,
         rank: c.rank?.name ?? null,
         discountPercentage: c.rank?.discountPercentage ?? ZERO,
+        discountPerKg: c.discountPerKg,
         creditEnabled: c.creditEnabled,
         creditAvailable: c.creditEnabled ? money(Prisma.Decimal.max(0, D(c.creditLimit).minus(c.currentDebt))) : ZERO,
         currentDebt: c.currentDebt,
         cratesHeld: Number(debtById.get(c.id)?.crates ?? 0),
+        hasPhoto: debtById.get(c.id)?.has_photo ?? false,
         debtSince: debtById.get(c.id)?.oldest_charge ?? null,
         addresses: c.addresses.map((a) => ({
           id: a.id,
@@ -164,7 +170,8 @@ export class MobileService {
           isPrimary: a.isPrimary,
         })),
       })),
-      customerTypes: customerTypes.map((t) => ({ id: t.id, name: t.name })),
+      // discountOptions: descuentos permitidos en Bs por kg para este tipo (el preventista elige uno al crear un cliente).
+      customerTypes: customerTypes.map((t) => ({ id: t.id, name: t.name, discountOptions: t.discountOptions })),
       presales,
       // Chofer: sus rutas con paradas, pedidos y lo ya registrado (sin las firmas, para no pesar).
       // Cobrador: sus cobros de los últimos días (para ver lo cobrado y los recibos).
@@ -229,7 +236,7 @@ export class MobileService {
       cancelReason: p.cancelReason,
       saleNumber: p.sale?.saleNumber ?? null,
       saleTotal: p.sale?.totalAmount ?? null,
-      items: p.items.map((i) => ({ productId: i.productId, productName: i.product.name, weightKg: i.weightKg, quantity: i.quantity, crates: i.crates, unitPrice: i.unitPrice, subtotal: i.subtotal })),
+      items: p.items.map((i) => ({ productId: i.productId, productName: i.product.name, weightKg: i.weightKg, quantity: i.quantity, crates: i.crates, chickens: i.chickens, unitPrice: i.unitPrice, subtotal: i.subtotal })),
     }));
   }
 
@@ -320,6 +327,14 @@ export class MobileService {
         const p = await parsePayload(CustomerCreatePayload, op.payload);
         const type = await tx.customerType.findUnique({ where: { id: p.customerTypeId } });
         if (!type) throw new OperationError('Tipo de cliente inexistente');
+        const discountError = discountPerKgError(type.discountOptions, p.discountPerKg, type.name);
+        if (discountError) throw new OperationError(discountError);
+        let photo: Uint8Array<ArrayBuffer> | undefined;
+        if (p.photo) {
+          const parsed = parsePhoto(p.photo);
+          if ('error' in parsed) throw new OperationError(parsed.error);
+          photo = parsed.bytes;
+        }
         const code = await this.sequences.next(tx, 'customer', 5);
         await tx.customer.create({
           data: {
@@ -329,7 +344,9 @@ export class MobileService {
             phone: p.phone,
             documentId: p.documentId,
             customerTypeId: p.customerTypeId,
+            discountPerKg: p.discountPerKg ?? 0,
             createdById: user.id,
+            photos: photo ? { create: { data: photo, sizeBytes: photo.length, createdById: user.id } } : undefined,
             addresses: p.address
               ? {
                   create: {
@@ -347,7 +364,7 @@ export class MobileService {
               : undefined,
           },
         });
-        await this.audit.log({ userId: user.id, action: 'customers.create', entityType: 'customer', entityId: p.id, newData: { code, name: p.name, offline: true }, deviceId }, tx);
+        await this.audit.log({ userId: user.id, action: 'customers.create', entityType: 'customer', entityId: p.id, newData: { code, name: p.name, discountPerKg: p.discountPerKg ?? 0, withPhoto: !!photo, offline: true }, deviceId }, tx);
         return { entityType: 'customer', entityId: p.id, reference: code };
       }
 
@@ -362,14 +379,16 @@ export class MobileService {
           if (!address) throw new OperationError('La dirección no pertenece al cliente');
         }
         const productIds = [...new Set(p.items.map((i) => i.productId))];
-        const active = await tx.product.count({ where: { id: { in: productIds }, isActive: true } });
-        if (active !== productIds.length) throw new OperationError('El pedido incluye productos inexistentes o inactivos');
+        const activeProducts = await tx.product.findMany({ where: { id: { in: productIds }, isActive: true }, select: { id: true, unitsPerCrate: true } });
+        if (activeProducts.length !== productIds.length) throw new OperationError('El pedido incluye productos inexistentes o inactivos');
+        const unitsPerCrate = new Map(activeProducts.map((pr) => [pr.id, pr.unitsPerCrate ?? 0]));
 
         const items = p.items.map((i) => ({
           productId: i.productId,
           weightKg: kg(D(i.weightKg)),
           quantity: D(i.quantity ?? 0),
           crates: i.crates ?? 0,
+          chickens: (i.crates ?? 0) * (unitsPerCrate.get(i.productId) ?? 0),
           unitPrice: D(i.unitPrice),
           subtotal: money(D(i.weightKg).times(i.unitPrice)),
           notes: i.notes,
@@ -429,15 +448,18 @@ export class MobileService {
           throw new OperationError('La dirección no pertenece al cliente');
         }
         const productIds = [...new Set(p.items.map((i) => i.productId))];
-        if ((await tx.product.count({ where: { id: { in: productIds }, isActive: true } })) !== productIds.length) {
+        const activeProducts = await tx.product.findMany({ where: { id: { in: productIds }, isActive: true }, select: { id: true, unitsPerCrate: true } });
+        if (activeProducts.length !== productIds.length) {
           throw new OperationError('El pedido incluye productos inexistentes o inactivos');
         }
+        const unitsPerCrate = new Map(activeProducts.map((pr) => [pr.id, pr.unitsPerCrate ?? 0]));
         const before = await tx.presale.findUniqueOrThrow({ where: { id: presale.id }, include: { items: true } });
         const items = p.items.map((i) => ({
           productId: i.productId,
           weightKg: kg(D(i.weightKg)),
           quantity: D(i.quantity ?? 0),
           crates: i.crates ?? 0,
+          chickens: (i.crates ?? 0) * (unitsPerCrate.get(i.productId) ?? 0),
           unitPrice: D(i.unitPrice),
           subtotal: money(D(i.weightKg).times(i.unitPrice)),
           notes: i.notes,

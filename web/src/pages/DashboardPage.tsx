@@ -170,8 +170,8 @@ function ManagementDashboard() {
                         </div>
                         <Badge
                           variant="light"
-                          color={expiryColor(l.daysToExpiry)}
-                          leftSection={<IconAlertTriangle size={12} />}
+                          color={expiryColor(l.daysToExpiry, l.expiryWarnDays)}
+leftSection={<IconAlertTriangle size={12} />}
                         >
                           {l.daysToExpiry < 0 ? `Vencido ${-l.daysToExpiry} d` : l.daysToExpiry === 0 ? 'Vence hoy' : `Vence en ${l.daysToExpiry} d`}
                         </Badge>
@@ -285,7 +285,7 @@ function OperationalHome() {
   });
   const available = lots.data ?? [];
   const stockKg = available.reduce((s, l) => s + Number(l.availableWeightKg), 0);
-  const expiring = available.filter((l) => l.daysToExpiry <= 3);
+  const expiring = available.filter((l) => l.daysToExpiry <= (l.expiryWarnDays ?? 3));
 
   return (
     <>
@@ -310,7 +310,7 @@ function OperationalHome() {
                 {expiring.map((l) => (
                   <Group key={l.id} justify="space-between">
                     <Text size="sm"><b>{l.lotCode}</b> · {l.product.name} · {fmtKg(l.availableWeightKg)}</Text>
-                    <Badge variant="light" color={expiryColor(l.daysToExpiry)} leftSection={<IconAlertTriangle size={12} />}>
+                    <Badge variant="light" color={expiryColor(l.daysToExpiry, l.expiryWarnDays)} leftSection={<IconAlertTriangle size={12} />}>
                       {expiryLabel(l.daysToExpiry)}
                     </Badge>
                   </Group>

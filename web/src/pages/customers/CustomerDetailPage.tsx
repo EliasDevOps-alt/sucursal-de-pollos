@@ -11,6 +11,7 @@ import { QueryState } from '../../components/QueryState';
 import { fmtBob, fmtDateTime, fmtPct, PAYMENT_STATUS, RECEIVABLE_LABELS, SALE_STATUS } from '../../lib/format';
 import { notifyError, notifyOk } from '../../lib/notify';
 import { CollectionModal } from '../collections/CollectionModal';
+import { CustomerPhoto } from './CustomerPhoto';
 import { DebtAdjustmentModal } from './DebtAdjustmentModal';
 import { useCustomerCatalogs } from './CustomersPage';
 
@@ -27,7 +28,8 @@ export function CustomerDetailPage() {
   const { id } = useParams();
   const { can } = useAuth();
   const qc = useQueryClient();
-  const { ranks } = useCustomerCatalogs();
+  const { ranks, types } = useCustomerCatalogs();
+  const [discountPerKg, setDiscountPerKg] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
   const [collecting, setCollecting] = useState(false);
   const [adjusting, setAdjusting] = useState(false);
@@ -44,17 +46,24 @@ export function CustomerDetailPage() {
   const openEdit = () => {
     if (!c) return;
     setRankId(c.rankId);
+    setDiscountPerKg(Number(c.discountPerKg) > 0 ? String(Number(c.discountPerKg)) : null);
     setCreditEnabled(c.creditEnabled);
     setCreditLimit(Number(c.creditLimit));
     setReason('');
     setEditing(true);
   };
   const rankChanged = c ? rankId !== c.rankId : false;
+  // Descuentos en Bs por kg que ofrece el tipo de este cliente.
+  const discountOptions = (types.find((t) => t.id === c?.customerTypeId)?.discountOptions ?? []).map((o) => ({
+    value: String(Number(o)),
+    label: `${Number(o).toFixed(2)} Bs por kg`,
+  }));
 
   const save = useMutation({
     mutationFn: async () =>
       api.patch(`/customers/${id}`, {
         rankId: rankId ?? undefined,
+        discountPerKg: Number(discountPerKg ?? 0),
         creditEnabled,
         creditLimit: Number(creditLimit),
         rankChangeReason: rankChanged ? reason : undefined,
@@ -83,7 +92,7 @@ export function CustomerDetailPage() {
                   <Button leftSection={<IconCash size={16} />} onClick={() => setCollecting(true)}>Registrar cobro</Button>
                 )}
                 {can('customer.rank_change') && (
-                  <Button variant="light" leftSection={<IconEdit size={16} />} onClick={openEdit}>Rango y crédito</Button>
+                  <Button variant="light" leftSection={<IconEdit size={16} />} onClick={openEdit}>Rango, crédito y descuento</Button>
                 )}
                 {can('receivables.adjust') && (
                   <Button variant="light" leftSection={<IconAdjustments size={16} />} onClick={() => setAdjusting(true)}>Ajustar deuda</Button>
@@ -99,6 +108,8 @@ export function CustomerDetailPage() {
                 <Field label="CI / NIT">{c.documentId ?? '—'}</Field>
                 <Field label="Teléfono">{c.phone ?? '—'}</Field>
                 <Field label="Rango">{c.rank ? `${c.rank.name} · ${fmtPct(c.rank.discountPercentage)} de descuento` : 'Sin rango'}</Field>
+                <Field label="Descuento por kg">{Number(c.discountPerKg) > 0 ? `${fmtBob(c.discountPerKg)} por kg` : 'Sin descuento'}</Field>
+                <CustomerPhoto customerId={c.id} hasPhoto={c.hasPhoto} canSet={can('customers.manage')} canReplace={can('customer.rank_change')} />
               </Stack>
             </Card>
             <Card withBorder>
@@ -214,7 +225,7 @@ export function CustomerDetailPage() {
           <CollectionModal opened={collecting} onClose={() => setCollecting(false)} customer={c} />
           <DebtAdjustmentModal opened={adjusting} onClose={() => setAdjusting(false)} customer={c} />
 
-          <Modal opened={editing} onClose={() => setEditing(false)} title="Rango y crédito">
+          <Modal opened={editing} onClose={() => setEditing(false)} title="Rango, crédito y descuento">
             <Stack>
               <Select
                 label="Rango"
@@ -227,6 +238,19 @@ export function CustomerDetailPage() {
                 }}
                 data={ranks.map((r) => ({ value: r.id, label: `${r.name} · ${fmtPct(r.discountPercentage)} desc. · límite ${fmtBob(r.creditLimit)}` }))}
               />
+              {discountOptions.length > 0 ? (
+                <Select
+                  label="Descuento por kg"
+                  description={`Opciones del tipo ${c.customerType.name}; se aplica solo en cada venta`}
+                  clearable
+                  placeholder="Sin descuento"
+                  value={discountPerKg}
+                  onChange={setDiscountPerKg}
+                  data={discountOptions}
+                />
+              ) : (
+                <Text size="xs" c="dimmed">El tipo {c.customerType.name} no tiene descuentos por kg configurados (Administración → Catálogos).</Text>
+              )}
               <Switch label="Crédito habilitado" checked={creditEnabled} onChange={(e) => setCreditEnabled(e.currentTarget.checked)} />
               <NumberInput label="Límite de crédito (Bs)" min={0} decimalScale={2} value={creditLimit} onChange={setCreditLimit} />
               {rankChanged && (

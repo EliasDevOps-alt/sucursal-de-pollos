@@ -201,7 +201,18 @@ export function PurchaseNewPage() {
                     return (
                       <Table.Tr key={line.key}>
                         <Table.Td>
-                          <Select searchable data={productOptions} placeholder="Seleccione" {...form.getInputProps(`items.${idx}.productId`)} />
+                          <Select
+                            searchable
+                            data={productOptions}
+                            placeholder="Seleccione"
+                            {...form.getInputProps(`items.${idx}.productId`)}
+                            onChange={(v) => {
+                              form.setFieldValue(`items.${idx}.productId`, v ?? '');
+                              // El vencimiento se propone con la vida útil máxima del producto (7 días si no tiene).
+                              const life = products.data?.find((p) => p.id === v)?.shelfLifeMaxDays;
+                              form.setFieldValue(`items.${idx}.expiryDate`, inDays(life ?? 7));
+                            }}
+                          />
                         </Table.Td>
                         <Table.Td>
                           <NumberInput min={0} decimalScale={0} placeholder="24" {...form.getInputProps(`items.${idx}.purchasedQuantity`)} />

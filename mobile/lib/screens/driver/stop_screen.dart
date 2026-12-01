@@ -110,7 +110,7 @@ class StopScreen extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  Text('Pedido ${fmtOrdered(i.orderedKg, i.orderedCrates)}'),
+                  Text('Pedido ${fmtOrdered(i.orderedKg, i.orderedCrates, i.orderedChickens)}'),
                   if (i.deliveredKg != null) Text('Entregado ${fmtKg(i.deliveredKg!)}', style: const TextStyle(fontWeight: FontWeight.w600)),
                 ],
               ),

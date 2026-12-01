@@ -13,6 +13,7 @@ import {
   IsString,
   IsUUID,
   Max,
+  MaxLength,
   Min,
   ValidateNested,
 } from 'class-validator';
@@ -69,6 +70,12 @@ export class CreateCustomerDto {
   @IsString()
   phone?: string;
 
+  @ApiPropertyOptional({ description: 'Descuento en Bs por kg en cada venta: 0 o una de las opciones de su tipo (requiere autorización de Administración)', example: 0.5 })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  discountPerKg?: number;
+
   @ApiPropertyOptional({ default: false })
   @IsOptional()
   @IsBoolean()
@@ -85,6 +92,13 @@ export class CreateCustomerDto {
   @ValidateNested()
   @Type(() => AddressDto)
   address?: AddressDto;
+}
+
+export class SetPhotoDto {
+  @ApiProperty({ description: 'Foto de la fachada como imagen JPEG comprimida (data URL)', example: 'data:image/jpeg;base64,/9j/4AAQ...' })
+  @IsString()
+  @MaxLength(700_000, { message: 'La foto es demasiado grande: se comprime antes de enviar' })
+  photo: string;
 }
 
 export class UpdateCustomerDto extends PartialType(OmitType(CreateCustomerDto, ['address'] as const)) {

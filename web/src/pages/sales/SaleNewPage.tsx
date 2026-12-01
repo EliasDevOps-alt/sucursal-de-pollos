@@ -94,6 +94,9 @@ export function SaleNewPage() {
     const v = products.data?.find((p) => p.id === id)?.kgPerCrate;
     return v ? Number(v) : null;
   };
+  const unitsPerCrate = (id: string | null) => products.data?.find((p) => p.id === id)?.unitsPerCrate ?? null;
+  // Se vende por canastillo si el producto tiene peso o pollos por canastillo.
+  const byCrate = (id: string | null) => !!(kgPerCrate(id) || unitsPerCrate(id));
   const [cratesToCustomer, setCratesToCustomer] = useState(true);
   const [debouncedSearch] = useDebouncedValue(customerSearch, 300);
   const customers = useQuery({
@@ -103,7 +106,7 @@ export function SaleNewPage() {
 
   // Memorizado: payload y la vista previa con debounce necesitan una referencia estable.
   const validLines = useMemo(() => lines.filter((l) => l.productId && Number(l.weightKg) > 0), [lines]);
-  const totalCrates = validLines.reduce((t, l) => t + (kgPerCrate(l.productId) ? Number(l.crates) || 0 : 0), 0);
+  const totalCrates = validLines.reduce((t, l) => t + (byCrate(l.productId) ? Number(l.crates) || 0 : 0), 0);
 
   const payload = useMemo(() => {
     if (!effectiveWarehouse || validLines.length === 0) return null;
@@ -113,7 +116,7 @@ export function SaleNewPage() {
       items: validLines.map((l) => ({
         productId: l.productId!,
         weightKg: Number(l.weightKg),
-        crates: Number(l.crates) > 0 && kgPerCrate(l.productId) ? Number(l.crates) : undefined,
+        crates: Number(l.crates) > 0 && byCrate(l.productId) ? Number(l.crates) : undefined,
         unitPrice: l.unitPrice === '' ? undefined : Number(l.unitPrice),
         priceChangeReason: l.priceChangeReason.trim() || undefined,
         lots: l.lots,
@@ -215,6 +218,7 @@ export function SaleNewPage() {
               {quote?.customer && (
                 <Group gap="xs" mt="xs">
                   {quote.customer.rank && <Badge variant="light">Rango {quote.customer.rank} · {fmtPct(quote.discountPercentage)} desc.</Badge>}
+                  {Number(quote.discountPerKg) > 0 && <Badge variant="light" color="green">Descuento {fmtBob(quote.discountPerKg)} por kg</Badge>}
                   <Badge variant="light" color={quote.customer.creditEnabled ? 'teal' : 'gray'}>
                     {quote.customer.creditEnabled ? `Crédito disponible ${fmtBob(quote.customer.creditAvailable)}` : 'Sin crédito'}
                   </Badge>
@@ -249,7 +253,7 @@ export function SaleNewPage() {
                               onChange={(v) => updateLine(l.key, { productId: v, lots: undefined, unitPrice: '', crates: '' })}
                               data={(products.data ?? []).map((p) => ({ value: p.id, label: p.name }))}
                             />
-                            {kgPerCrate(l.productId) && (
+                            {byCrate(l.productId) && (
                               <Group gap={6} mt={6} wrap="nowrap">
                                 <NumberInput
                                   size="xs"
@@ -263,10 +267,14 @@ export function SaleNewPage() {
                                   onChange={(v) => {
                                     const n = Number(v) || 0;
                                     // Propone el peso (canastillos × peso aproximado); se corrige con el de la balanza.
-                                    updateLine(l.key, { crates: v as number | '', weightKg: n > 0 ? Math.round(n * kgPerCrate(l.productId)! * 1000) / 1000 : l.weightKg, lots: undefined });
+                                    updateLine(l.key, { crates: v as number | '', weightKg: n > 0 && kgPerCrate(l.productId) ? Math.round(n * kgPerCrate(l.productId)! * 1000) / 1000 : l.weightKg, lots: undefined });
                                   }}
                                 />
-                                <Text size="xs" c="dimmed">canastillos · ≈ {fmtKg(kgPerCrate(l.productId)!)} c/u; ponga el peso real</Text>
+                                <Text size="xs" c="dimmed">
+                                  canastillos
+                                  {unitsPerCrate(l.productId) ? ` = ${(Number(l.crates) || 0) * unitsPerCrate(l.productId)!} pollos (${unitsPerCrate(l.productId)} c/u)` : ''}
+                                  {kgPerCrate(l.productId) ? ` · ≈ ${fmtKg(kgPerCrate(l.productId)!)} c/u; ponga el peso real` : '; ponga el peso real'}
+                                </Text>
                               </Group>
                             )}
                             {priceChanged && (
@@ -359,7 +367,9 @@ export function SaleNewPage() {
                   <Divider />
                   <Group justify="space-between"><Text size="sm">Subtotal</Text><Text size="sm">{fmtBob(quote.subtotal)}</Text></Group>
                   {Number(quote.discount) > 0 && (
-                    <Group justify="space-between"><Text size="sm">Descuento por rango ({fmtPct(quote.discountPercentage)})</Text><Text size="sm" c="green">−{fmtBob(quote.discount)}</Text></Group>
+                    <Group justify="space-between"><Text size="sm">
+                        Descuento ({[Number(quote.discountPercentage) > 0 && `rango ${fmtPct(quote.discountPercentage)}`, Number(quote.discountPerKg) > 0 && `${fmtBob(quote.discountPerKg)}/kg`].filter(Boolean).join(' + ')})
+                      </Text><Text size="sm" c="green">−{fmtBob(quote.discount)}</Text></Group>
                   )}
                   <Group justify="space-between"><Text fw={700} size="lg">Total</Text><Text fw={700} size="lg">{fmtBob(quote.total)}</Text></Group>
                   {can('reports.financial') && (

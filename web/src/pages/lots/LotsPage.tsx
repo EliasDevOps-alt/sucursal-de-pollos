@@ -101,7 +101,7 @@ export function LotsPage({ embedded = false }: { embedded?: boolean }) {
                       <Table.Td>
                         <Group gap={6} wrap="nowrap">
                           <Text size="sm">{fmtDate(l.expiryDate)}</Text>
-                          <Badge size="sm" variant="light" color={expiryColor(l.daysToExpiry)}>{expiryLabel(l.daysToExpiry)}</Badge>
+                          <Badge size="sm" variant="light" color={expiryColor(l.daysToExpiry, l.expiryWarnDays)}>{expiryLabel(l.daysToExpiry)}</Badge>
                         </Group>
                       </Table.Td>
                     </Table.Tr>

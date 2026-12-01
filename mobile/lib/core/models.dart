@@ -13,6 +13,7 @@ class Product {
     required this.referencePrice,
     required this.availableKg,
     this.kgPerCrate,
+    this.unitsPerCrate,
   });
 
   final String id;
@@ -23,6 +24,8 @@ class Product {
   final double availableKg;
   /// Si tiene valor, el producto se pide también por canastillo (peso aproximado de uno lleno).
   final double? kgPerCrate;
+  /// Pollos que lleva un canastillo de este producto/tamaño; también habilita el pedido por canastillo.
+  final int? unitsPerCrate;
 
   factory Product.fromJson(Map<String, dynamic> j) => Product(
         id: j['id'] as String,
@@ -32,6 +35,7 @@ class Product {
         referencePrice: toDoubleOrNull(j['referencePrice']),
         availableKg: toDouble(j['availableKg']),
         kgPerCrate: toDoubleOrNull(j['kgPerCrate']),
+        unitsPerCrate: toDoubleOrNull(j['unitsPerCrate'])?.round(),
       );
 
   Map<String, dynamic> toJson() => {
@@ -42,6 +46,7 @@ class Product {
         'referencePrice': referencePrice,
         'availableKg': availableKg,
         'kgPerCrate': kgPerCrate,
+        'unitsPerCrate': unitsPerCrate,
       };
 }
 
@@ -78,6 +83,7 @@ class Customer {
     this.documentId,
     this.rank,
     this.discountPercentage = 0,
+    this.discountPerKg = 0,
     this.creditEnabled = false,
     this.creditAvailable = 0,
     this.currentDebt = 0,
@@ -85,9 +91,12 @@ class Customer {
     this.pendingSync = false,
     this.cratesHeld = 0,
     this.debtSince,
+    this.hasPhoto = false,
   });
 
   final String id;
+  /// El cliente tiene foto de la fachada en el servidor (se pide aparte, solo con conexión).
+  final bool hasPhoto;
   final String? code; // lo asigna el servidor al sincronizar
   final String name;
   final String customerTypeId;
@@ -95,6 +104,8 @@ class Customer {
   final String? documentId;
   final String? rank;
   final double discountPercentage;
+  /// Descuento fijo en Bs por kg en cada venta (según el tipo de cliente); 0 = sin descuento.
+  final double discountPerKg;
   final bool creditEnabled;
   final double creditAvailable;
   final double currentDebt;
@@ -117,6 +128,7 @@ class Customer {
         documentId: j['documentId'] as String?,
         rank: j['rank'] as String?,
         discountPercentage: toDouble(j['discountPercentage']),
+        discountPerKg: toDouble(j['discountPerKg']),
         creditEnabled: j['creditEnabled'] == true,
         creditAvailable: toDouble(j['creditAvailable']),
         currentDebt: toDouble(j['currentDebt']),
@@ -124,17 +136,20 @@ class Customer {
         pendingSync: j['pendingSync'] == true,
         cratesHeld: (j['cratesHeld'] as num?)?.toInt() ?? 0,
         debtSince: j['debtSince'] == null ? null : DateTime.parse(j['debtSince'] as String),
+        hasPhoto: j['hasPhoto'] == true,
       );
 
   Map<String, dynamic> toJson() => {
         'id': id,
         'code': code,
         'name': name,
+        'hasPhoto': hasPhoto,
         'customerTypeId': customerTypeId,
         'phone': phone,
         'documentId': documentId,
         'rank': rank,
         'discountPercentage': discountPercentage,
+        'discountPerKg': discountPerKg,
         'creditEnabled': creditEnabled,
         'creditAvailable': creditAvailable,
         'currentDebt': currentDebt,
@@ -153,6 +168,7 @@ class Customer {
         documentId: documentId,
         rank: rank,
         discountPercentage: discountPercentage,
+        discountPerKg: discountPerKg,
         creditEnabled: creditEnabled,
         creditAvailable: creditAvailable,
         currentDebt: currentDebt,
@@ -160,6 +176,7 @@ class Customer {
         pendingSync: pendingSync,
         cratesHeld: cratesHeld,
         debtSince: debtSince,
+        hasPhoto: hasPhoto,
       );
 
   Customer copyWith({String? code, bool? pendingSync, double? currentDebt, int? cratesHeld}) => Customer(
@@ -171,6 +188,7 @@ class Customer {
         documentId: documentId,
         rank: rank,
         discountPercentage: discountPercentage,
+        discountPerKg: discountPerKg,
         creditEnabled: creditEnabled,
         creditAvailable: creditAvailable,
         currentDebt: currentDebt ?? this.currentDebt,
@@ -178,6 +196,7 @@ class Customer {
         pendingSync: pendingSync ?? this.pendingSync,
         cratesHeld: cratesHeld ?? this.cratesHeld,
         debtSince: debtSince,
+        hasPhoto: hasPhoto,
       );
 }
 
@@ -387,12 +406,13 @@ class SessionUser {
 // ── Chofer: rutas de entrega ─────────────────────────────
 
 class StopItem {
-  StopItem({required this.productId, required this.productName, required this.orderedKg, required this.unitPrice, this.deliveredKg, this.differenceReason, this.orderedCrates = 0});
+  StopItem({required this.productId, required this.productName, required this.orderedKg, required this.unitPrice, this.deliveredKg, this.differenceReason, this.orderedCrates = 0, this.orderedChickens = 0});
 
   final String productId;
   final String productName;
   final double orderedKg;
   final int orderedCrates; // pedido por canastillo
+  final int orderedChickens; // pollos pedidos (canastillos × pollos por canastillo); 0 = no se cuenta
   final double unitPrice; // precio cotizado en la preventa (para estimar el cobro sin conexión)
   final double? deliveredKg;
   final String? differenceReason;
@@ -405,6 +425,7 @@ class StopItem {
         deliveredKg: toDoubleOrNull(j['deliveredKg']),
         differenceReason: j['differenceReason'] as String?,
         orderedCrates: (j['orderedCrates'] as num?)?.toInt() ?? 0,
+        orderedChickens: (j['orderedChickens'] as num?)?.toInt() ?? 0,
       );
 
   Map<String, dynamic> toJson() => {
@@ -412,6 +433,7 @@ class StopItem {
         'productName': productName,
         'orderedKg': orderedKg,
         'orderedCrates': orderedCrates,
+        'orderedChickens': orderedChickens,
         'unitPrice': unitPrice,
         'deliveredKg': deliveredKg,
         'differenceReason': differenceReason,
@@ -494,6 +516,7 @@ class RouteStop {
           productName: product['name'] as String,
           orderedKg: toDouble(i['orderedWeightKg']),
           orderedCrates: (i['orderedCrates'] as num?)?.toInt() ?? 0,
+          orderedChickens: (i['orderedChickens'] as num?)?.toInt() ?? 0,
           unitPrice: prices[product['id']] ?? 0,
           deliveredKg: toDoubleOrNull(i['deliveredWeightKg']),
           differenceReason: i['differenceReason'] as String?,
@@ -590,7 +613,7 @@ class RouteStop {
         customerPhone: customerPhone,
         address: address,
         presaleTotal: presaleTotal,
-        items: reset ? [for (final i in this.items) StopItem(productId: i.productId, productName: i.productName, orderedKg: i.orderedKg, unitPrice: i.unitPrice, orderedCrates: i.orderedCrates)] : items ?? this.items,
+        items: reset ? [for (final i in this.items) StopItem(productId: i.productId, productName: i.productName, orderedKg: i.orderedKg, unitPrice: i.unitPrice, orderedCrates: i.orderedCrates, orderedChickens: i.orderedChickens)] : items ?? this.items,
         receivedByName: reset ? null : receivedByName ?? this.receivedByName,
         paidAmount: reset ? 0 : paidAmount ?? this.paidAmount,
         paymentMethod: reset ? null : paymentMethod ?? this.paymentMethod,

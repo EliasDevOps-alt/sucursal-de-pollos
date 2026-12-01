@@ -195,7 +195,7 @@ async function main() {
   await prisma.$executeRawUnsafe(`DELETE FROM warehouses WHERE type = 'VEHICLE'`);
   // Usuarios y tipos de cliente creados al probar (no los del seed) se retiran; ya no tienen operaciones asociadas.
   await prisma.$executeRawUnsafe(`DELETE FROM users WHERE username NOT IN ('admin', 'vcentral', 'vsucursal', 'preventista', 'contador', 'chofer', 'cobrador')`);
-  await prisma.$executeRawUnsafe(`DELETE FROM customer_types WHERE name NOT IN ('Tienda', 'Mercado', 'Mayorista', 'Persona particular', 'Otro')`);
+  await prisma.$executeRawUnsafe(`DELETE FROM customer_types WHERE name NOT IN ('Tienda', 'Mercado', 'Mayorista', 'Persona particular', 'Otro', 'Broster', 'Frial')`);
   await prisma.$executeRawUnsafe(`UPDATE customer_types SET is_active = true`);
   await prisma.$executeRawUnsafe(`UPDATE users SET is_active = true`);
 

@@ -61,9 +61,15 @@ class _DeliveryFormScreenState extends State<DeliveryFormScreen> {
 
   /// Total estimado con los precios cotizados y el descuento del cliente; el definitivo lo calcula el servidor.
   double get _estimate {
-    final gross = _lines.fold<double>(0, (t, l) => t + l.delivered * l.item.unitPrice);
-    final discount = (_customer?.discountPercentage ?? 0) / 100;
-    return (gross * (1 - discount) * 100).roundToDouble() / 100;
+    final pct = (_customer?.discountPercentage ?? 0) / 100;
+    // Descuento fijo por kg (según el tipo de cliente), igual que lo calcula el servidor: por línea y sin pasar del importe.
+    final perKg = _customer?.discountPerKg ?? 0;
+    final total = _lines.fold<double>(0, (t, l) {
+      final lineGross = l.delivered * l.item.unitPrice;
+      final discount = (lineGross * pct + l.delivered * perKg).clamp(0.0, lineGross);
+      return t + lineGross - discount;
+    });
+    return (total * 100).roundToDouble() / 100;
   }
 
   bool get _creditEnabled => _customer?.creditEnabled ?? false;
@@ -98,6 +104,7 @@ class _DeliveryFormScreenState extends State<DeliveryFormScreen> {
               productName: l.item.productName,
               orderedKg: l.item.orderedKg,
               orderedCrates: l.item.orderedCrates,
+              orderedChickens: l.item.orderedChickens,
               unitPrice: l.item.unitPrice,
               deliveredKg: double.parse(l.delivered.toStringAsFixed(3)),
               differenceReason: l.differs ? l.reason : null,
@@ -144,7 +151,7 @@ class _DeliveryFormScreenState extends State<DeliveryFormScreen> {
           for (final l in _lines) ...[
             const SizedBox(height: 12),
             Row(children: [
-              Expanded(child: Text('${l.item.productName}\nPedido ${fmtOrdered(l.item.orderedKg, l.item.orderedCrates)}')),
+              Expanded(child: Text('${l.item.productName}\nPedido ${fmtOrdered(l.item.orderedKg, l.item.orderedCrates, l.item.orderedChickens)}')),
               SizedBox(
                 width: 120,
                 child: TextField(
@@ -169,6 +176,7 @@ class _DeliveryFormScreenState extends State<DeliveryFormScreen> {
             Text(fmtBob(_estimate), style: t.titleLarge),
           ]),
           if ((_customer?.discountPercentage ?? 0) > 0) Text('Incluye descuento de ${_customer!.discountPercentage.toStringAsFixed(0)} % del cliente', style: t.bodySmall),
+          if ((_customer?.discountPerKg ?? 0) > 0) Text('Incluye descuento de ${fmtBob(_customer!.discountPerKg)} por kg del cliente', style: t.bodySmall),
           Text('El total definitivo lo calcula el sistema; si se cobra de más, queda como saldo a favor del cliente.', style: t.bodySmall),
           const SizedBox(height: 12),
           SegmentedButton<String>(

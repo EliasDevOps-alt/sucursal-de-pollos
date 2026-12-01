@@ -19,10 +19,13 @@ interface FormValues {
   saleUnit: Product['saleUnit'];
   minStockKg: number | '';
   kgPerCrate: number | '';
+  unitsPerCrate: number | '';
+  shelfLifeMinDays: number | '';
+  shelfLifeMaxDays: number | '';
   isActive: boolean;
 }
 
-const empty: FormValues = { code: '', name: '', brand: '', categoryId: '', saleUnit: 'KG', minStockKg: 0, kgPerCrate: '', isActive: true };
+const empty: FormValues = { code: '', name: '', brand: '', categoryId: '', saleUnit: 'KG', minStockKg: 0, kgPerCrate: '', unitsPerCrate: '', shelfLifeMinDays: '', shelfLifeMaxDays: '', isActive: true };
 
 const UNIT_OPTIONS = [
   { value: 'KG', label: 'Kilogramo' },
@@ -56,7 +59,10 @@ export function ProductsPage() {
 
   const save = useMutation({
     mutationFn: async (values: FormValues) => {
-      const body = { ...values, brand: values.brand || undefined, minStockKg: Number(values.minStockKg || 0), kgPerCrate: values.kgPerCrate ? Number(values.kgPerCrate) : null };
+      const body = { ...values, brand: values.brand || undefined, minStockKg: Number(values.minStockKg || 0), kgPerCrate: values.kgPerCrate ? Number(values.kgPerCrate) : null, unitsPerCrate: values.unitsPerCrate ? Number(values.unitsPerCrate) : null,
+        shelfLifeMinDays: values.shelfLifeMinDays ? Number(values.shelfLifeMinDays) : null,
+        shelfLifeMaxDays: values.shelfLifeMaxDays ? Number(values.shelfLifeMaxDays) : null,
+      };
       if (editing === 'new') {
         const { isActive: _ignored, ...create } = body;
         return api.post('/products', create);
@@ -75,7 +81,7 @@ export function ProductsPage() {
     form.setValues(
       p === 'new'
         ? empty
-        : { code: p.code, name: p.name, brand: p.brand ?? '', categoryId: p.categoryId, saleUnit: p.saleUnit, minStockKg: Number(p.minStockKg), kgPerCrate: p.kgPerCrate ? Number(p.kgPerCrate) : '', isActive: p.isActive },
+        : { code: p.code, name: p.name, brand: p.brand ?? '', categoryId: p.categoryId, saleUnit: p.saleUnit, minStockKg: Number(p.minStockKg), kgPerCrate: p.kgPerCrate ? Number(p.kgPerCrate) : '', unitsPerCrate: p.unitsPerCrate ?? '', shelfLifeMinDays: p.shelfLifeMinDays ?? '', shelfLifeMaxDays: p.shelfLifeMaxDays ?? '', isActive: p.isActive },
     );
     setEditing(p);
   };
@@ -112,7 +118,11 @@ export function ProductsPage() {
                     <Table.Td>{p.category.name}</Table.Td>
                     <Table.Td>
                       {UNIT_OPTIONS.find((u) => u.value === p.saleUnit)?.label}
-                      {p.kgPerCrate && <Badge ml={6} size="xs" variant="light" style={{ minWidth: 'max-content' }}>canastillo ≈ {fmtKg(p.kgPerCrate)}</Badge>}
+                      {(p.kgPerCrate || p.unitsPerCrate) && (
+                        <Badge ml={6} size="xs" variant="light" style={{ minWidth: 'max-content' }}>
+                          canastillo{p.unitsPerCrate ? ` · ${p.unitsPerCrate} pollos` : ''}{p.kgPerCrate ? ` ≈ ${fmtKg(p.kgPerCrate)}` : ''}
+                        </Badge>
+                      )}
                     </Table.Td>
                     <Table.Td ta="right">{Number(p.minStockKg) > 0 ? fmtKg(p.minStockKg) : '—'}</Table.Td>
                     <Table.Td>
@@ -165,6 +175,32 @@ export function ProductsPage() {
               placeholder="Ej.: 22"
               {...form.getInputProps('kgPerCrate')}
             />
+            <NumberInput
+              label="Pollos por canastillo"
+              description="Cuántos pollos lleva un canastillo de este producto o tamaño (ej.: grande 10, mediano 12, pequeño 15). También habilita la venta por canastillo. Vacío = no se cuenta"
+              min={0}
+              allowDecimal={false}
+              placeholder="Ej.: 10"
+              {...form.getInputProps('unitsPerCrate')}
+            />
+            <Group grow align="flex-start">
+              <NumberInput
+                label="Vida útil mínima (días)"
+                description="Desde este día el lote aparece como «por vencer»"
+                min={1}
+                allowDecimal={false}
+                placeholder="Ej.: 3"
+                {...form.getInputProps('shelfLifeMinDays')}
+              />
+              <NumberInput
+                label="Vida útil máxima (días)"
+                description="Al recibir se propone este vencimiento (se puede cambiar)"
+                min={1}
+                allowDecimal={false}
+                placeholder="Ej.: 5"
+                {...form.getInputProps('shelfLifeMaxDays')}
+              />
+            </Group>
             {editing !== 'new' && <Switch label="Activo" {...form.getInputProps('isActive', { type: 'checkbox' })} />}
             <Button type="submit" loading={save.isPending}>Guardar</Button>
           </Stack>

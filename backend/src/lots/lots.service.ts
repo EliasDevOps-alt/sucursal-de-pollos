@@ -22,6 +22,11 @@ function daysToExpiry(expiryDate: Date, today = new Date()) {
   return Math.round((expiryDate.getTime() - start) / DAY_MS);
 }
 
+/** Días antes del vencimiento desde los que el lote está "por vencer" (vida útil máxima − mínima); null si el producto no tiene ambos datos. */
+function expiryWarnDays(p: { shelfLifeMinDays: number | null; shelfLifeMaxDays: number | null }) {
+  return p.shelfLifeMinDays != null && p.shelfLifeMaxDays != null ? p.shelfLifeMaxDays - p.shelfLifeMinDays : null;
+}
+
 @Injectable()
 export class LotsService {
   constructor(
@@ -41,7 +46,7 @@ export class LotsService {
     const lots = await this.prisma.lot.findMany({
       where,
       include: {
-        product: { select: { id: true, code: true, name: true } },
+        product: { select: { id: true, code: true, name: true, shelfLifeMinDays: true, shelfLifeMaxDays: true } },
         purchase: { select: { id: true, purchaseNumber: true, supplier: { select: { name: true } } } },
         inventoryBalances: {
           where: filters.warehouseId ? { warehouseId: filters.warehouseId } : {},
@@ -63,6 +68,7 @@ export class LotsService {
           balances: inventoryBalances,
           currentPrice: prices[0] ?? null,
           daysToExpiry: daysToExpiry(lot.expiryDate),
+          expiryWarnDays: expiryWarnDays(lot.product),
         };
       })
       .filter((l) => !filters.onlyAvailable || l.availableWeightKg.gt(0));
@@ -99,6 +105,7 @@ export class LotsService {
       inventoryMovements: kardex,
       availableWeightKg: kg(lot.inventoryBalances.reduce((s, b) => s.plus(b.weightKg), ZERO)),
       daysToExpiry: daysToExpiry(lot.expiryDate),
+      expiryWarnDays: expiryWarnDays(lot.product),
     };
   }
 
