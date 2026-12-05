@@ -43,6 +43,12 @@ export class SaleLineDto {
   @IsPositive()
   weightKg: number;
 
+  @ApiPropertyOptional({ description: 'Tara: peso de los canastillos del cliente ya descontado. weightKg es el NETO que se cobra; la tara solo queda registrada (bruto = neto + tara)', example: 4.5 })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 3 })
+  @Min(0)
+  tareKg?: number;
+
   @ApiPropertyOptional({ description: 'Unidades (informativo; el stock se controla por kg)' })
   @IsOptional()
   @IsNumber({ maxDecimalPlaces: 0 })

@@ -170,7 +170,7 @@ export class ReceiptsService {
       ],
       items: s.items.map((i) => ({
         description: i.product.name,
-        detail: `${i.crates ? `${i.crates} ${i.crates === 1 ? 'canastillo' : 'canastillos'}${i.chickens ? ` (${i.chickens} pollos)` : ''} · ` : ''}${fmtKg(i.requestedWeightKg)} × ${fmtBob(i.unitPrice)}/kg${D(i.discountAmount).gt(0) ? ` − desc. ${fmtBob(i.discountAmount)}` : ''}${D(i.returnedWeightKg).gt(0) ? ` (devuelto ${fmtKg(i.returnedWeightKg)})` : ''}`,
+        detail: `${i.crates ? `${i.crates} ${i.crates === 1 ? 'canastillo' : 'canastillos'}${i.chickens ? ` (${i.chickens} pollos)` : ''} · ` : ''}${D(i.tareKg).gt(0) ? `${fmtKg(D(i.requestedWeightKg).plus(i.tareKg))} − tara ${fmtKg(i.tareKg)} = ` : ''}${fmtKg(i.requestedWeightKg)} × ${fmtBob(i.unitPrice)}/kg${D(i.discountAmount).gt(0) ? ` − desc. ${fmtBob(i.discountAmount)}` : ''}${D(i.returnedWeightKg).gt(0) ? ` (devuelto ${fmtKg(i.returnedWeightKg)})` : ''}`,
         amount: fmtBob(i.subtotal),
       })),
       totals: [

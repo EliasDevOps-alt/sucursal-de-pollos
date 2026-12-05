@@ -65,6 +65,7 @@ interface BuiltLine {
   quantity: Prisma.Decimal;
   crates: number;
   chickens: number;
+  tareKg: Prisma.Decimal;
   allocations: PricedAllocation[];
   originalUnitPrice: Prisma.Decimal;
   unitPrice: Prisma.Decimal;
@@ -243,6 +244,7 @@ export class SalesService {
           requestedQuantity: line.quantity,
           crates: line.crates,
           chickens: line.chickens,
+          tareKg: line.tareKg,
           originalUnitPrice: line.originalUnitPrice,
           unitPrice: line.unitPrice,
           discountAmount: line.discount,
@@ -544,6 +546,7 @@ export class SalesService {
         quantity: D(line.quantity ?? 0),
         crates: line.crates ?? 0,
         chickens: product.unitsPerCrate ? (line.crates ?? 0) * product.unitsPerCrate : 0,
+        tareKg: kg(D(line.tareKg ?? 0)),
         allocations: priced,
         originalUnitPrice,
         unitPrice,
@@ -690,6 +693,7 @@ export class SalesService {
         productId: l.productId,
         productName: l.productName,
         weightKg: l.weightKg,
+        tareKg: l.tareKg,
         originalUnitPrice: l.originalUnitPrice,
         unitPrice: l.unitPrice,
         gross: l.gross,

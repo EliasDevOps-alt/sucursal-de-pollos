@@ -38,12 +38,17 @@ interface Line {
   weightKg: number | '';
   /** Venta por canastillo (solo productos con kg por canastillo); weightKg es el peso real de la balanza. */
   crates: number | '';
+  /** Peso de los canastillos del cliente (si los trae él): weightKg es el de la balanza (bruto) y se cobra el neto = bruto − tara. */
+  tareKg: number | '';
   unitPrice: number | '';
   priceChangeReason: string;
   lots?: LotChoice[];
 }
 
-const newLine = (): Line => ({ key: crypto.randomUUID(), productId: null, weightKg: '', crates: '', unitPrice: '', priceChangeReason: '' });
+const newLine = (): Line => ({ key: crypto.randomUUID(), productId: null, weightKg: '', crates: '', tareKg: '', unitPrice: '', priceChangeReason: '' });
+
+/** Peso neto de la línea: lo de la balanza menos la tara (nunca negativo). */
+const netKg = (l: { weightKg: number | ''; tareKg: number | '' }) => Math.max(0, Math.round((Number(l.weightKg) - (Number(l.tareKg) || 0)) * 1000) / 1000);
 
 export function SaleNewPage() {
   const { user, can } = useAuth();
@@ -97,7 +102,10 @@ export function SaleNewPage() {
   const unitsPerCrate = (id: string | null) => products.data?.find((p) => p.id === id)?.unitsPerCrate ?? null;
   // Se vende por canastillo si el producto tiene peso o pollos por canastillo.
   const byCrate = (id: string | null) => !!(kgPerCrate(id) || unitsPerCrate(id));
-  const [cratesToCustomer, setCratesToCustomer] = useState(true);
+  // En la central el cliente suele traer sus propios canastillos: no se anotan en su saldo salvo que se lleve los del negocio.
+  // null = valor por defecto según el almacén (central: no; sucursal: sí).
+  const [cratesChoice, setCratesChoice] = useState<boolean | null>(null);
+  const cratesToCustomer = cratesChoice ?? (warehouses.data?.find((w) => w.id === effectiveWarehouse)?.type !== 'CENTRAL');
   const [debouncedSearch] = useDebouncedValue(customerSearch, 300);
   const customers = useQuery({
     queryKey: ['customers', { debounced: debouncedSearch, withDebt: false }],
@@ -105,7 +113,7 @@ export function SaleNewPage() {
   });
 
   // Memorizado: payload y la vista previa con debounce necesitan una referencia estable.
-  const validLines = useMemo(() => lines.filter((l) => l.productId && Number(l.weightKg) > 0), [lines]);
+  const validLines = useMemo(() => lines.filter((l) => l.productId && netKg(l) > 0), [lines]);
   const totalCrates = validLines.reduce((t, l) => t + (byCrate(l.productId) ? Number(l.crates) || 0 : 0), 0);
 
   const payload = useMemo(() => {
@@ -115,7 +123,8 @@ export function SaleNewPage() {
       customerId: customerId ?? undefined,
       items: validLines.map((l) => ({
         productId: l.productId!,
-        weightKg: Number(l.weightKg),
+        weightKg: netKg(l),
+        tareKg: Number(l.tareKg) > 0 ? Number(l.tareKg) : undefined,
         crates: Number(l.crates) > 0 && byCrate(l.productId) ? Number(l.crates) : undefined,
         unitPrice: l.unitPrice === '' ? undefined : Number(l.unitPrice),
         priceChangeReason: l.priceChangeReason.trim() || undefined,
@@ -270,6 +279,16 @@ export function SaleNewPage() {
                                     updateLine(l.key, { crates: v as number | '', weightKg: n > 0 && kgPerCrate(l.productId) ? Math.round(n * kgPerCrate(l.productId)! * 1000) / 1000 : l.weightKg, lots: undefined });
                                   }}
                                 />
+                                <NumberInput
+                                  size="xs"
+                                  w={110}
+                                  min={0}
+                                  decimalScale={3}
+                                  placeholder="Tara (kg)"
+                                  aria-label="Tara de los canastillos del cliente (kg)"
+                                  value={l.tareKg}
+                                  onChange={(v) => updateLine(l.key, { tareKg: v as number | '', lots: undefined })}
+                                />
                                 <Text size="xs" c="dimmed">
                                   canastillos
                                   {unitsPerCrate(l.productId) ? ` = ${(Number(l.crates) || 0) * unitsPerCrate(l.productId)!} pollos (${unitsPerCrate(l.productId)} c/u)` : ''}
@@ -290,6 +309,7 @@ export function SaleNewPage() {
                           </Table.Td>
                           <Table.Td>
                             <NumberInput min={0} decimalScale={3} w={90} value={l.weightKg} onChange={(v) => updateLine(l.key, { weightKg: v as number | '', lots: undefined })} />
+                            {Number(l.tareKg) > 0 && <Text size="xs" c="dimmed" mt={4}>Neto {fmtKg(netKg(l))}</Text>}
                           </Table.Td>
                           <Table.Td>
                             <NumberInput
@@ -380,9 +400,10 @@ export function SaleNewPage() {
 
                   {customerId && totalCrates > 0 && (
                     <Checkbox
-                      label={`El cliente se lleva los ${totalCrates} canastillos (quedan en su saldo hasta que los devuelva)`}
+                      label={`Se lleva ${totalCrates} canastillos del negocio (quedan en su saldo hasta que los devuelva)`}
+                      description="Déjela sin marcar si el cliente trae sus propios canastillos"
                       checked={cratesToCustomer}
-                      onChange={(e) => setCratesToCustomer(e.currentTarget.checked)}
+                      onChange={(e) => setCratesChoice(e.currentTarget.checked)}
                     />
                   )}
                   <Divider label="Pago" labelPosition="left" />

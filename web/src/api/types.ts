@@ -341,6 +341,8 @@ export interface SaleDetail extends Omit<SaleListItem, '_count'> {
     id: string;
     product: Ref;
     requestedWeightKg: Dec;
+    /** Tara: peso de los canastillos del cliente ya descontado (bruto = neto + tara). */
+    tareKg: Dec;
     crates: number;
     chickens: number;
     returnedWeightKg: Dec;

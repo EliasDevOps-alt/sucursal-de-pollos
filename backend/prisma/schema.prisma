@@ -836,7 +836,8 @@ model SaleItem {
   id                  String  @id @default(uuid()) @db.Uuid
   saleId              String  @map("sale_id") @db.Uuid
   productId           String  @map("product_id") @db.Uuid
-  requestedWeightKg   Decimal @map("requested_weight_kg") @db.Decimal(14, 3)
+  requestedWeightKg   Decimal @map("requested_weight_kg") @db.Decimal(14, 3) // peso NETO que se cobra y sale del stock
+  tareKg              Decimal @default(0) @map("tare_kg") @db.Decimal(14, 3) // peso de los canastillos del cliente, ya descontado (bruto = neto + tara); informativo
   requestedQuantity   Decimal @default(0) @map("requested_quantity") @db.Decimal(14, 3)
   crates              Int     @default(0) // venta por canastillo: cuántos lleva (el precio sigue siendo por kg)
   chickens            Int     @default(0) // pollos que lleva (canastillos × pollos por canastillo del producto al vender); 0 = no se cuenta

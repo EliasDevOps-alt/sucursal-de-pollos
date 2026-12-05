@@ -131,6 +131,7 @@ export function SaleDetailPage() {
                         </Table.Td>
                         <Table.Td ta="right" fw={600}>
                           {fmtKg(item.requestedWeightKg)}
+                          {Number(item.tareKg) > 0 && <Text size="xs" c="dimmed">bruto {fmtKg(Number(item.requestedWeightKg) + Number(item.tareKg))} − tara {fmtKg(item.tareKg)}</Text>}
                           {item.crates > 0 && <Text size="xs" c="dimmed">{item.crates} {item.crates === 1 ? 'canastillo' : 'canastillos'}{item.chickens > 0 ? ` · ${item.chickens} pollos` : ''}</Text>}
                           {Number(item.returnedWeightKg) > 0 && <Text size="xs" c="grape">devuelto {fmtKg(item.returnedWeightKg)}</Text>}
                         </Table.Td>
